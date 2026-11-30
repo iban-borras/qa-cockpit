@@ -45,6 +45,7 @@ const ICONS = {
   fileText: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/>',
   copy: '<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
   eye: '<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/>',
+  eyeOff: '<path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/>',
   sliders: '<line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/><line x1="14" x2="14" y1="2" y2="6"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="16" x2="16" y1="18" y2="22"/>',
   chevron: '<path d="m9 18 6-6-6-6"/>',
   dot: '<circle cx="12" cy="12" r="4"/>',
@@ -197,6 +198,7 @@ const S = {
   note: null, // the id of the note whose post-it is open
   saying: false, // a reply or a state on its way to the open note's thread
   postitFresh: false, // the open post-it's note is being written for the first time
+  showClosed: false, // the tacks of notes resolved or dismissed on the photos too
   carried: [], // notes of earlier runs still open, on this run's photos (notes.mjs, carriedInto)
   carriedMissing: [], // and those this run has no photo for
   origin: null, // «where it was pinned»: { run, startedAt, frame, notes, note, dirty, timer }
@@ -297,7 +299,7 @@ function tagsOf(s, { running: withRunning = false } = {}) {
       ? `<span class="chip accent live"><span class="dot"></span>${esc(t('status.running'))}${task.who ? ` · ${esc(task.who)}` : ''}</span>`
       : '';
   if (s.status === 'ready') tags.push(['ok', 'status.ready']);
-  if (s.status === 'stale') tags.push(['warn', 'status.stale']);
+  if (s.status === 'stale') tags.push(['warn', stampable(s) ? 'status.unstamped' : 'status.stale']);
   if (!s.recorded) tags.push(['', 'status.unrecorded']);
   if (!s.setup) tags.push(['err', 'status.nosetup']);
   return running + tags.map(([cls, key]) => `<span class="chip ${cls}">${esc(t(key))}</span>`).join('');
@@ -387,15 +389,21 @@ function renderTodo(s) {
   // now. The cockpit is enough for that, so the notice says so first, short
   // and green, and what an agent would do folds away under it.
   const hand = standing(s) === 'unrecorded';
-  $('suiteTodo').classList.toggle('soft', hand);
-  $('suiteTodoIcon').innerHTML = icon(hand ? 'hand' : 'info', 'lg');
-  $('suiteTodoTitle').textContent = t(hand ? 'todo.hand_title' : 'todo.title');
+  // Stale, and green with the document as it is now: only a person's stamp
+  // is missing (renderStamp), first and in green; an agent folds under it,
+  // for a recording that does not do all the document says.
+  const stampOnly = stampable(s);
+  const soft = hand || stampOnly;
+  $('suiteTodo').classList.toggle('soft', soft);
+  $('suiteTodoIcon').innerHTML = icon(hand ? 'hand' : stampOnly ? 'check' : 'info', 'lg');
+  $('suiteTodoTitle').textContent = t(hand ? 'todo.hand_title' : stampOnly ? 'stamp.title' : 'todo.title');
   $('suiteTodoLead').hidden = !hand;
   $('suiteTodoLead').textContent = hand ? t('todo.hand_lead', { button: t(RUNS[runPlan(s)?.action ?? 'prepare'].label) }) : '';
-  $('suiteTodoMoreSum').textContent = t('todo.more');
-  if (renderTodo.shown !== s.name) {
-    renderTodo.shown = s.name;
-    $('suiteTodoMore').open = !hand;
+  $('suiteTodoMoreSum').textContent = t(stampOnly ? 'stamp.more' : 'todo.more');
+  const shown = `${s.name} ${soft}`;
+  if (renderTodo.shown !== shown) {
+    renderTodo.shown = shown;
+    $('suiteTodoMore').open = !soft;
   }
   const withFile = (key, file) => esc(t(key, { file: '' })).replace('', `<code>${esc(file)}</code>`);
   const lacks = [];
@@ -410,7 +418,44 @@ function renderTodo(s) {
   $('suiteTodoAsk').textContent = t('todo.ask');
   $('suiteTodoPrompt').textContent = t(prompt, { suite: s.name });
   if (!$('suiteTodoCopy').dataset.copied) withIcon($('suiteTodoCopy'), 'copy', t('todo.copy'));
+  renderStamp(s);
 }
+
+// A STALE RECORDING STAMPED BY HAND (server.mjs, stampOf): its document
+// changed after its last stamp, and a green run played every test of the
+// recording against the document as it is now. A person who sees that the
+// recording does all the document says now marks it up to date. Never a
+// run by itself: a test added to the document and not recorded passes
+// green unseen, since nothing plays it. So the button is there only after
+// such a green run, and only with no test of the document missing from the
+// recording, nor one the document no longer has.
+const stampable = (s) => s.status === 'stale' && Boolean(s.stamp?.green) && !s.stamp.coverage?.missing.length && !s.stamp.coverage?.extra.length;
+function renderStamp(s) {
+  const st = s.status === 'stale' && s.recorded ? s.stamp : null;
+  $('suiteStamp').hidden = !st;
+  if (!st) return;
+  const c = st.coverage;
+  const said = [st.green ? t('stamp.green', { when: when(st.green.at) }) : t('stamp.none')];
+  if (c?.missing.length) said.push(t('stamp.missing', { list: c.missing.join(', ') }));
+  if (c?.extra.length) said.push(t('stamp.extra', { list: c.extra.join(', ') }));
+  if (stampable(s)) said.push(t(c ? 'stamp.green_hint' : 'stamp.unknown'));
+  $('suiteStampText').textContent = said.join(' ');
+  $('suiteStampBtn').hidden = !stampable(s);
+  withIcon($('suiteStampBtn'), 'check', t('stamp.btn'));
+  $('suiteStampBtn').dataset.tip = t('stamp.tip');
+}
+$('suiteStampBtn').onclick = async () => {
+  const s = suiteOf(S.suite);
+  if (!s || !stampable(s)) return;
+  if (!(await ask(t('stamp.ask', { suite: s.title }), t('stamp.yes')))) return;
+  try {
+    const res = await api('/api/action', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'stamp', suite: s.name }) });
+    if (res.ok === false) return banner(res.error, 'err');
+    await refreshState();
+  } catch (e) {
+    banner(e.message, 'err');
+  }
+};
 
 // A SUITE'S TAGS (tags.mjs): the groups of suites it plays in, put on and
 // taken off here; tags.json, the same file an agent edits, or `tags`.
@@ -1100,6 +1145,10 @@ function updateButtons() {
 const TIP_DELAY_MS = 1000;
 const TIP_NEXT_MS = 300;
 const TIPS = {
+  // A button that is only an icon: its name, then what it does.
+  named(el) {
+    return `<div class="tip-text"><b>${esc(el.getAttribute('aria-label') ?? '')}</b>${el.dataset.tip ? `<br>${esc(el.dataset.tip)}` : ''}</div>`;
+  },
   // An option off, and why (optOff).
   off(el) {
     return `<div class="tip-text"><b>${esc(el.dataset.why)}</b>${el.dataset.more ? `<br>${esc(el.dataset.more)}` : ''}</div>`;
@@ -3422,6 +3471,12 @@ const TACK = { head: 12, needle: 12 };
 
 let saveTimer = null;
 const saving = new Map(); // note id -> the save on its way
+// Note id (a report's: `report:<run>`) -> what is typed in its reply box and
+// not sent yet. Apart from the note: the server's copy of a note that comes
+// while it is sent (another run's, a new object) would keep the words, and
+// they would come back as unsent when the post-it opens again.
+const replies = new Map();
+const replyKey = (v, n) => (v === REPORT ? `report:${v.run()}` : n.id);
 const pinnedJobs = new Map(); // `${run} ${seq}` -> { run, seq, timer }
 
 const newNoteId = () => `n-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
@@ -3433,6 +3488,11 @@ const kept = (n) => !n.draft && written(n);
 const CLOSED_STATES = new Set(['resolved', 'dismissed']);
 const closed = (n) => CLOSED_STATES.has(n.state);
 const pending = (n) => kept(n) && !closed(n);
+// A note closed is done with: its tack leaves the photo, so the rest are
+// what is left to look at. Not at once: its post-it stays open with the
+// state chosen, to take it back (reopen), and the tack goes when the
+// post-it closes. The bar's «closed» button shows them again.
+const onPhoto = (n) => !closed(n) || S.showClosed || n.id === S.note;
 const STATE_ICON = { verify: 'eye', resolved: 'check', dismissed: 'ban' };
 const stateWord = (s) => t(`note.state_${s ?? 'open'}`);
 const notesOn = (seq) => S.notes.filter((n) => n.seq === seq);
@@ -3458,8 +3518,9 @@ const pinBadge = (n) => (n ? `<i class="nt">${icon('pin', 'sm')}${n}</i>` : '');
 // this one. It is not this run's: its tack has a style of its own (dashed,
 // with a clock), its post-it says where it comes from and opens it there
 // («where it was pinned», openOrigin), and what is said or done about it
-// goes to its own run. A note closed from here stays on screen, closed,
-// until the run is opened again.
+// goes to its own run. A note closed from here leaves the photo as one of
+// this run does (onPhoto), and stays among «closed» until the run is
+// opened again.
 const carriedOn = (seq) => S.carried.filter((c) => c.seq === seq);
 const carriedOf = (id) => S.carried.find((c) => c.note.id === id) ?? null;
 /** The open post-it's note when it is one from an earlier run: its entry. */
@@ -3506,7 +3567,9 @@ function renderTacks() {
     return;
   }
   const num = noteNumbers();
+  renderClosedTool();
   layer.innerHTML = notesOn(f.seq)
+    .filter(onPhoto)
     .map((n) => {
       const k = num.get(n.id);
       const st = n.state && STATE_ICON[n.state] ? n.state : null;
@@ -3522,6 +3585,7 @@ function renderTacks() {
   // Those of earlier runs: a clock for a number, and never dragged (their
   // point is their own run's).
   layer.innerHTML += carriedOn(f.seq)
+    .filter((c) => onPhoto(c.note))
     .map((c) => {
       const n = c.note;
       const st = n.state && STATE_ICON[n.state] ? n.state : null;
@@ -3534,6 +3598,23 @@ function renderTacks() {
     .join('');
   S.dropped = null;
 }
+
+/** The bar's «closed» button: there only when the run has notes closed,
+ *  its own or of earlier runs closed from here; pressed, their tacks show. */
+function renderClosedTool() {
+  const btn = $('insClosed');
+  const n = S.notes.filter((x) => kept(x) && closed(x)).length + S.carried.filter((c) => closed(c.note)).length;
+  btn.hidden = !n;
+  if (!n) return;
+  btn.setAttribute('aria-pressed', String(S.showClosed));
+  withIcon(btn, S.showClosed ? 'eye' : 'eyeOff', tn('note.closed_n', n));
+  btn.dataset.tip = t(S.showClosed ? 'note.closed_hide' : 'note.closed_show');
+}
+$('insClosed').onclick = () => {
+  S.showClosed = !S.showClosed;
+  hideTip();
+  renderTacks();
+};
 
 /** Everything that counts the notes: the inspector's steps and strip, the
  *  cards, the run picker. */
@@ -3721,7 +3802,7 @@ function openPostit(n) {
   $('postitText').value = n.text;
   $('postitText').readOnly = Boolean(c);
   $('postitDel').hidden = Boolean(c);
-  $('postitReply').value = n.reply ?? '';
+  $('postitReply').value = replies.get(n.id) ?? '';
   failedOn(POSTIT, '');
   // A note being written for the first time: nothing to answer or close.
   S.postitFresh = Boolean(n.draft);
@@ -3771,15 +3852,21 @@ function renderPostit(n, v = POSTIT) {
 function renderSay(n, v = POSTIT) {
   const talk = Boolean(n.thread?.length);
   const st = n.state ?? 'open';
+  // One of an earlier run is read here, not written in: the reply box is
+  // its only way to say something, and «still there» says what this run
+  // shows of it in one click.
+  const old = v === POSTIT && Boolean(carriedOpen());
   part(v, 'Say').hidden = !written(n) || (v.fresh() && !talk);
-  part(v, 'Reply').hidden = !talk;
-  part(v, 'Send').hidden = !talk;
+  part(v, 'ReplyRow').hidden = !talk && !old;
   part(v, 'Resolve').hidden = closed(n);
   part(v, 'NotYet').hidden = st !== 'verify';
   part(v, 'Dismiss').hidden = st !== 'open';
   part(v, 'Reopen').hidden = !closed(n);
+  const still = part(v, 'Still');
+  if (still) still.hidden = !old || st !== 'open';
   const busy = Boolean(S.saying);
   for (const name of ['Resolve', 'NotYet', 'Dismiss', 'Reopen']) part(v, name).disabled = busy;
+  if (still) still.disabled = busy;
   part(v, 'Send').disabled = busy || !part(v, 'Reply').value.trim();
 }
 
@@ -3957,12 +4044,14 @@ $('postitClose').onclick = () => closePostit();
  * it is not there yet: its thread goes with it.
  * @param {string | null} state
  * @param {typeof POSTIT} v
+ * @param {string} [lead] said first, before the words in the reply box
  */
-async function sayOnNote(state = null, v = POSTIT) {
+async function sayOnNote(state = null, v = POSTIT, lead = '') {
   const n = v.note();
   const run = v.run();
-  const text = part(v, 'Reply').value.trim();
+  const text = [lead, part(v, 'Reply').value.trim()].filter(Boolean).join('\n');
   if (!n || !run || !written(n) || S.saying || (!text && !state)) return;
+  const key = replyKey(v, n);
   const path = v === REPORT ? `/api/runs/${encodeURIComponent(run)}/report/thread` : `/api/runs/${encodeURIComponent(run)}/notes/${encodeURIComponent(n.id)}/thread`;
   const same = () => v.note()?.id === n.id;
   S.saying = true;
@@ -3977,7 +4066,7 @@ async function sayOnNote(state = null, v = POSTIT) {
     // Its save failed: the post-it says so, and the words stay to send again.
     if (n.draft || n.dirty || (v === ORIGIN && S.origin?.dirty)) return;
     const r = await api(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, ...(state ? { state } : {}) }) });
-    n.reply = '';
+    replies.delete(key);
     if (same()) part(v, 'Reply').value = '';
     failedOn(v, '');
     if (v === REPORT) reportChanged(run, r.play);
@@ -3996,7 +4085,9 @@ for (const v of [POSTIT, ORIGIN, REPORT]) {
   part(v, 'Reply').addEventListener('input', () => {
     const n = v.note();
     if (!n) return;
-    n.reply = part(v, 'Reply').value;
+    const typed = part(v, 'Reply').value;
+    if (typed) replies.set(replyKey(v, n), typed);
+    else replies.delete(replyKey(v, n));
     renderSay(n, v);
   });
   // Ctrl+Enter sends; Enter alone is a new line, as in the note.
@@ -4012,6 +4103,10 @@ for (const v of [POSTIT, ORIGIN, REPORT]) {
   part(v, 'Dismiss').onclick = () => void sayOnNote('dismissed', v);
   part(v, 'Reopen').onclick = () => void sayOnNote('open', v);
 }
+// «Still there»: the run on screen shows it again, said under the note.
+$('postitStill').onclick = () => {
+  if (S.run) void sayOnNote(null, POSTIT, t('note.still_said', { when: when(S.run.startedAt) }));
+};
 
 /** A run's notes as the server has them now (this page, another one, an
  *  agent): the run on screen's own, those that follow from it into the run
@@ -4037,8 +4132,7 @@ function mergeCarried(runId, notes) {
     if (!mine(c)) continue;
     const n = byId.get(c.note.id);
     if (n === c.note) continue;
-    // What is typed in its reply box stays.
-    c.note = { ...n, ...(c.note.reply ? { reply: c.note.reply } : {}) };
+    c.note = n;
     changed = true;
   }
   const known = new Set([...S.carried, ...S.carriedMissing].map((c) => c.note.id));
@@ -4048,8 +4142,8 @@ function mergeCarried(runId, notes) {
 
 /** The notes of earlier runs that follow into the run on screen, asked
  *  again (another run's notes changed, the inspector opened). One closed
- *  from here stays, closed, until the run is opened again: the person sees
- *  what they did. */
+ *  from here stays, closed, until the run is opened again: the bar's
+ *  «closed» shows what the person did. */
 async function loadCarried() {
   const id = S.run?.id;
   if (!id) return;
@@ -4094,7 +4188,7 @@ async function openOrigin(id) {
   S.origin = { run: c.from.run, startedAt: r.startedAt, frame, notes: r.notes ?? [], note: id, dirty: false, timer: null };
   $('originTitle').textContent = t('note.origin_title', { who: cap(frame.actor) });
   $('originWhere').textContent = `${when(r.startedAt)} · ${frame.test} › ${isAction(frame) ? `${frame.step} · ${actionNo(frame)}` : frame.step}`;
-  $('opostReply').value = c.note.reply ?? '';
+  $('opostReply').value = replies.get(id) ?? '';
   fillOrigin();
   const img = $('originImg');
   img.onload = () => {
@@ -4128,7 +4222,7 @@ function renderOriginTacks() {
   if (!o || !W || !H) return;
   const num = originNumbers();
   $('originTacks').innerHTML = o.notes
-    .filter((n) => n.seq === o.frame.seq && written(n))
+    .filter((n) => n.seq === o.frame.seq && written(n) && (!closed(n) || S.showClosed || n.id === o.note))
     .map((n) => {
       const k = num.get(n.id);
       const st = n.state && STATE_ICON[n.state] ? n.state : null;
@@ -4180,10 +4274,8 @@ async function saveOrigin() {
 function mergeOrigin(runId, notes) {
   const o = S.origin;
   if (!o || o.run !== runId) return;
-  const reply = originNote()?.reply;
   o.notes = notes;
   if (!originNote()) return closeOrigin();
-  if (reply) originNote().reply = reply;
   fillOrigin();
   renderOriginTacks();
 }
@@ -4212,7 +4304,7 @@ $('originTacks').addEventListener('click', (e) => {
   if (!el || !S.origin || el.dataset.onote === S.origin.note) return;
   if (S.origin.dirty) void saveOrigin();
   S.origin.note = el.dataset.onote;
-  $('opostReply').value = originNote()?.reply ?? '';
+  $('opostReply').value = replies.get(S.origin.note) ?? '';
   fillOrigin();
   renderOriginTacks();
 });
@@ -4249,6 +4341,9 @@ function renderReport() {
   $('rpostN').innerHTML = icon('flag', 'sm');
   $('rpostTitle').textContent = [t('kind.play'), listOf((S.run.play?.people ?? []).map(cap))].filter(Boolean).join(' · ');
   $('rpostText').textContent = n.text;
+  // Its own reply box: what was typed for another report stays with it.
+  const typed = replies.get(replyKey(REPORT, n)) ?? '';
+  if ($('rpostReply').value !== typed) $('rpostReply').value = typed;
   renderPostit(n, REPORT);
 }
 
@@ -4687,27 +4782,25 @@ function labelButtons() {
   $('insCopyInfo').setAttribute('aria-label', t('ins.copy_info'));
   $('insCopyInfo').dataset.tip = t('ins.copy_info');
   withIcon($('logToggle'), 'chevron', t('log.toggle'));
-  // A note's ways on, under its reply box (sayOnNote).
-  withIcon($('postitResolve'), 'check', t('note.resolve'));
-  $('postitResolve').dataset.tip = t('note.resolve_tip');
-  withIcon($('postitNotYet'), 'alert', t('note.not_yet'));
-  $('postitNotYet').dataset.tip = t('note.not_yet_tip');
-  withIcon($('postitDismiss'), 'ban', t('note.dismiss'));
-  $('postitDismiss').dataset.tip = t('note.dismiss_tip');
-  withIcon($('postitReopen'), 'rotate', t('note.reopen'));
-  $('postitReopen').dataset.tip = t('note.reopen_tip');
-  $('postitSend').setAttribute('aria-label', t('note.send'));
-  $('postitSend').dataset.tip = t('note.send');
-  // The same in «where it was pinned», and in a report's note.
-  for (const pre of ['opost', 'rpost']) {
-    withIcon($(`${pre}Resolve`), 'check', t('note.resolve'));
-    $(`${pre}Resolve`).dataset.tip = t('note.resolve_tip');
-    withIcon($(`${pre}NotYet`), 'alert', t('note.not_yet'));
-    $(`${pre}NotYet`).dataset.tip = t('note.not_yet_tip');
-    withIcon($(`${pre}Dismiss`), 'ban', t('note.dismiss'));
-    $(`${pre}Dismiss`).dataset.tip = t('note.dismiss_tip');
-    withIcon($(`${pre}Reopen`), 'rotate', t('note.reopen'));
-    $(`${pre}Reopen`).dataset.tip = t('note.reopen_tip');
+  // A note's ways on, under its reply box (sayOnNote): an icon each, its
+  // name and what it does in its tooltip; with words, they did not fit a
+  // post-it in every language. The same in «where it was pinned», and in a
+  // report's note.
+  for (const pre of ['postit', 'opost', 'rpost']) {
+    for (const [name, ic, key] of [
+      ['Resolve', 'check', 'resolve'],
+      ['NotYet', 'alert', 'not_yet'],
+      ['Dismiss', 'ban', 'dismiss'],
+      ['Reopen', 'rotate', 'reopen'],
+      ['Still', 'alert', 'still'],
+    ]) {
+      const b = $(`${pre}${name}`);
+      if (!b) continue;
+      b.innerHTML = icon(ic);
+      b.setAttribute('aria-label', t(`note.${key}`));
+      b.dataset.tipKind = 'named';
+      b.dataset.tip = t(`note.${key}_tip`);
+    }
     $(`${pre}Send`).setAttribute('aria-label', t('note.send'));
     $(`${pre}Send`).dataset.tip = t('note.send');
   }

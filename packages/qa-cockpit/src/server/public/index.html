@@ -93,6 +93,7 @@
         <span id="suiteTodoIcon"></span>
         <div class="todo-body">
           <b id="suiteTodoTitle"></b><span id="suiteTodoLead" class="todo-lead"></span>
+          <div class="todo-stamp" id="suiteStamp" hidden><p id="suiteStampText"></p><button class="btn primary" id="suiteStampBtn" type="button"></button></div>
           <details class="todo-more" id="suiteTodoMore">
             <summary id="suiteTodoMoreSum"></summary>
             <ul id="suiteTodoList"></ul>
@@ -151,14 +152,15 @@
         <p class="report-text" id="rpostText"></p>
         <ol class="postit-thread" id="rpostThread" hidden></ol>
         <div class="postit-say" id="rpostSay" hidden>
-          <textarea id="rpostReply" rows="1" spellcheck="true" data-i18n-placeholder="note.reply_placeholder"></textarea>
-          <div class="postit-acts">
-            <button class="btn pill resolve" id="rpostResolve"></button>
-            <button class="btn pill" id="rpostNotYet" hidden></button>
-            <button class="btn pill" id="rpostDismiss"></button>
-            <button class="btn pill" id="rpostReopen" hidden></button>
-            <span class="grow"></span>
+          <div class="postit-reply" id="rpostReplyRow">
+            <textarea id="rpostReply" rows="1" spellcheck="true" data-i18n-placeholder="note.reply_placeholder"></textarea>
             <button class="btn icon pill" id="rpostSend" disabled></button>
+          </div>
+          <div class="postit-acts">
+            <button class="btn icon pill resolve" id="rpostResolve"></button>
+            <button class="btn icon pill" id="rpostNotYet" hidden></button>
+            <button class="btn icon pill" id="rpostDismiss"></button>
+            <button class="btn icon pill" id="rpostReopen" hidden></button>
           </div>
         </div>
         <footer class="postit-foot" id="rpostState" hidden></footer>
@@ -222,6 +224,7 @@
           <span id="insHint" class="chip note-hint" hidden></span>
         </div>
         <div class="right">
+          <button class="btn ghost closed-tool" id="insClosed" aria-pressed="false" hidden></button>
           <button class="btn icon tack-tool" id="insTack" data-i18n-aria="note.add" data-i18n-title="note.add_title"></button>
           <button class="btn icon" id="insTrace" data-i18n-aria="ins.trace"></button>
           <button class="btn icon" id="insDownload" data-i18n-aria="ins.download" data-i18n-title="ins.download"></button>
@@ -283,14 +286,16 @@
         <textarea id="postitText" spellcheck="true" data-i18n-placeholder="note.placeholder"></textarea>
         <ol class="postit-thread" id="postitThread" hidden></ol>
         <div class="postit-say" id="postitSay" hidden>
-          <textarea id="postitReply" rows="1" spellcheck="true" data-i18n-placeholder="note.reply_placeholder"></textarea>
-          <div class="postit-acts">
-            <button class="btn pill resolve" id="postitResolve"></button>
-            <button class="btn pill" id="postitNotYet" hidden></button>
-            <button class="btn pill" id="postitDismiss"></button>
-            <button class="btn pill" id="postitReopen" hidden></button>
-            <span class="grow"></span>
+          <div class="postit-reply" id="postitReplyRow">
+            <textarea id="postitReply" rows="1" spellcheck="true" data-i18n-placeholder="note.reply_placeholder"></textarea>
             <button class="btn icon pill" id="postitSend" disabled></button>
+          </div>
+          <div class="postit-acts">
+            <button class="btn icon pill resolve" id="postitResolve"></button>
+            <button class="btn icon pill still" id="postitStill" hidden></button>
+            <button class="btn icon pill" id="postitNotYet" hidden></button>
+            <button class="btn icon pill" id="postitDismiss"></button>
+            <button class="btn icon pill" id="postitReopen" hidden></button>
           </div>
         </div>
         <footer class="postit-foot" id="postitState" hidden></footer>
@@ -323,14 +328,15 @@
         <textarea id="opostText" spellcheck="true" data-i18n-placeholder="note.placeholder"></textarea>
         <ol class="postit-thread" id="opostThread" hidden></ol>
         <div class="postit-say" id="opostSay" hidden>
-          <textarea id="opostReply" rows="1" spellcheck="true" data-i18n-placeholder="note.reply_placeholder"></textarea>
-          <div class="postit-acts">
-            <button class="btn pill resolve" id="opostResolve"></button>
-            <button class="btn pill" id="opostNotYet" hidden></button>
-            <button class="btn pill" id="opostDismiss"></button>
-            <button class="btn pill" id="opostReopen" hidden></button>
-            <span class="grow"></span>
+          <div class="postit-reply" id="opostReplyRow">
+            <textarea id="opostReply" rows="1" spellcheck="true" data-i18n-placeholder="note.reply_placeholder"></textarea>
             <button class="btn icon pill" id="opostSend" disabled></button>
+          </div>
+          <div class="postit-acts">
+            <button class="btn icon pill resolve" id="opostResolve"></button>
+            <button class="btn icon pill" id="opostNotYet" hidden></button>
+            <button class="btn icon pill" id="opostDismiss"></button>
+            <button class="btn icon pill" id="opostReopen" hidden></button>
           </div>
         </div>
         <footer class="postit-foot" id="opostState" hidden></footer>

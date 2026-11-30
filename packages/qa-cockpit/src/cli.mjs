@@ -12,7 +12,7 @@ import { depsStale, installDeps, packageManager, playwrightCli as playwrightCliO
 import { acquireLock, breakLock, lockFileOf, readLock, StackBusy } from './lock.mjs';
 import { noteData, readData, staleFor, staleLine } from './stackdata.mjs';
 import { langSaid } from './languages.mjs';
-import { decide, listSuites, recordPass, suiteHeader } from './suites.mjs';
+import { coverage, decide, listSuites, recordPass, stampRecording, suiteHeader } from './suites.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const VERSION = JSON.parse(fs.readFileSync(path.join(HERE, '..', 'package.json'), 'utf8')).version;
@@ -338,6 +338,23 @@ export async function runCli(rawConfig, argv) {
     }
     if (code !== 0 && exit) process.exit(code);
     return code;
+  }
+
+  /**
+   * A whole green replay of a suite whose recording is stale: why it stays
+   * so, and what ends it. A green run never stamps by itself: a test added
+   * to the document and not recorded passes unseen, since nothing plays it.
+   * One test played (`-g`) says nothing of the rest.
+   */
+  function stampHint(suite, pwArgs) {
+    if (pwArgs.some((a) => /^(-g|--grep)/.test(a))) return;
+    if (listSuites(config).find((x) => x.name === suite)?.status !== 'stale') return;
+    const c = coverage(config, suite);
+    const lines = ["Green, and the recording is still stale: the suite's document changed after its last stamp, and a green run never stamps it."];
+    if (c?.missing.length) lines.push(`The document has tests the recording has not: ${c.missing.join(', ')}. Record them, then stamp it.`);
+    else lines.push(`If the recording covers all the document says now: \`${CLI} stamp ${suite}\`.`);
+    if (c?.extra.length) lines.push(`It plays tests the document no longer has: ${c.extra.join(', ')}.`);
+    console.log(lines.join(' '));
   }
 
   /** True when there are saved sessions and none is older than maxAgeMs. */
@@ -1097,13 +1114,18 @@ export async function runCli(rawConfig, argv) {
       if (languages) lookInLanguagesToo(langs);
       if (realtime) timeHandOffs();
       tellReloads();
-      if (!changesFlag.on) return void (await playwright(['test', testFileArg(file), ...pwArgs]));
+      if (!changesFlag.on) {
+        await playwright(['test', testFileArg(file), ...pwArgs]);
+        return stampHint(suite, pwArgs);
+      }
       if (!cockpitRun()) {
         console.log(`--changes compares the photos the cockpit takes of each step, and no cockpit follows this run: start one first (${CLI} cockpit).`);
-        return void (await playwright(['test', testFileArg(file), ...pwArgs]));
+        await playwright(['test', testFileArg(file), ...pwArgs]);
+        return stampHint(suite, pwArgs);
       }
       // Red or green, what it reached is compared, then it ends with its code.
       const code = await playwright(['test', testFileArg(file), ...pwArgs], { exit: false });
+      if (!code) stampHint(suite, pwArgs);
       await lookForChanges(cockpitRun(), changesFlag.value);
       // Its code as the end, with the loop left to drain: a process.exit()
       // while the comparison's browser and sockets are still closing aborts
@@ -1550,18 +1572,8 @@ export async function runCli(rawConfig, argv) {
     async stamp() {
       const suite = rest[0];
       if (!suite) fail(`Usage: ${CLI} stamp <suite>`);
-      const file = recordingOf(config, suite);
-      if (!file) fail(`No recording for the suite "${suite}": ${newRecordingPath(config, suite)}`);
-      // In the file's own line endings: a header written with LF in a CRLF
-      // recording left it mixed (CritKeep's la-prova.spec.ts).
-      const text = fs.readFileSync(file, 'utf8');
-      const eol = text.includes('\r\n') ? '\r\n' : '\n';
-      const lines = text.split(/\r?\n/);
-      const header = suiteHeader(config, suite);
-      if (/^\/\/ suite: /.test(lines[0])) lines[0] = header;
-      else lines.unshift(header);
-      fs.writeFileSync(file, lines.join(eol));
-      console.log(header);
+      if (!recordingOf(config, suite)) fail(`No recording for the suite "${suite}": ${newRecordingPath(config, suite)}`);
+      console.log(stampRecording(config, suite));
     },
 
     // A row in the suite's runs table.

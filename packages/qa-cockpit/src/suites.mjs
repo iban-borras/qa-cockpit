@@ -40,6 +40,78 @@ export function suiteHeader(config, suite) {
 }
 
 /**
+ * Write the current header into the recording's first line (`stamp`): what
+ * the director does after recording, the healer after repairing a screen,
+ * and a person in the cockpit who saw that the recording already covers a
+ * document changed since. In the file's own line endings: a header written
+ * with LF in a CRLF recording left it mixed.
+ * @returns {string} the header written
+ */
+export function stampRecording(config, suite) {
+  const file = recordingOf(config, suite);
+  if (!file) throw new Error(`No recording for the suite "${suite}"`);
+  const text = fs.readFileSync(file, 'utf8');
+  const eol = text.includes('\r\n') ? '\r\n' : '\n';
+  const lines = text.split(/\r?\n/);
+  const header = suiteHeader(config, suite);
+  if (/^\/\/ suite: /.test(lines[0])) lines[0] = header;
+  else lines.unshift(header);
+  fs.writeFileSync(file, lines.join(eol));
+  return header;
+}
+
+/**
+ * What a recording plays, its header aside: the same before and after a
+ * stamp. A run keeps it with the document's hash (server.mjs, newRun), so a
+ * green run tells whether it played the recording and the document there
+ * are now.
+ */
+export function recordingHash(config, suite) {
+  const file = recordingOf(config, suite);
+  if (!file) return null;
+  const lines = fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n').split('\n');
+  if (/^\/\/ suite: /.test(lines[0])) lines.shift();
+  return createHash('sha256').update(lines.join('\n')).digest('hex');
+}
+
+/** A test's id: the first word of its heading or its title («T3 · …»). */
+export const testId = (s) => String(s).replace(/^#+\s*/, '').trim().split(/\s+/, 1)[0] ?? '';
+
+/** The tests a suite's document lists, by id, in order. */
+export function docTests(config, suite) {
+  const { testHeading } = config.suiteFormat;
+  const text = fs.readFileSync(docOf(config, suite), 'utf8').replace(/\r\n/g, '\n');
+  const re = new RegExp(testHeading.source, [...new Set([...testHeading.flags, 'g', 'm'])].join(''));
+  return [...new Set([...text.matchAll(re)].map((m) => testId(m[0])).filter(Boolean))];
+}
+
+/** The tests a recording names, `test('T1 · …', …)`, by id (its steps,
+ *  `test.step`, and groups, `test.describe`, are not tests). */
+export function recordingTests(file) {
+  const src = fs.readFileSync(file, 'utf8');
+  const re = /\btest(?:\.(?:only|skip|fixme|fail|slow))?\(\s*(['"`])((?:\\.|(?!\1).)*)\1/g;
+  return [...new Set([...src.matchAll(re)].map((m) => testId(m[2])).filter(Boolean))];
+}
+
+/**
+ * The document's tests and the recording's, side by side: what a person
+ * checks before saying a stale recording is up to date. `missing`, tests of
+ * the document the recording has none for (a test added to the document and
+ * not recorded: a green replay would hide it); `extra`, tests the recording
+ * plays that the document no longer has. Null when they cannot be put side
+ * by side: no recording, or tests not named by the document's ids.
+ * @returns {{ missing: string[], extra: string[] } | null}
+ */
+export function coverage(config, suite) {
+  const file = recordingOf(config, suite);
+  if (!file) return null;
+  const doc = docTests(config, suite);
+  const rec = recordingTests(file);
+  if (!doc.length || !doc.some((id) => rec.includes(id))) return null;
+  return { missing: doc.filter((id) => !rec.includes(id)), extra: rec.filter((id) => !doc.includes(id)) };
+}
+
+/**
  * What to do with a suite: `ENV <why>` when the stack is not usable,
  * `GENERATE <why>` when there is no recording or the suite has changed since
  * it was recorded, `REPLAY` otherwise.

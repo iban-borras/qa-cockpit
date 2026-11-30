@@ -601,6 +601,10 @@ dialog.play-dialog { width: min(480px, 92vw); }
 .tack.st-resolved.open b, .tack.st-dismissed.open b { background: #d6d3d1; box-shadow: 0 0 0 2px #fff, 0 0 0 5px rgba(168, 162, 158, 0.5); }
 .sheet.placing > img { cursor: crosshair; }
 .tack-tool[aria-pressed='true'] { background: #fbbf24; border-color: #fbbf24; color: #1b1c22; }
+/* The notes closed, out of the photo until this is pressed. */
+.closed-tool { height: 30px; gap: 5px; padding: 0 9px; font-size: 12px; color: var(--muted); }
+.closed-tool[hidden] { display: none; }
+.closed-tool[aria-pressed='true'] { background: rgba(214, 211, 209, 0.16); border-color: #a8a29e; color: var(--text); }
 .chip.note-hint { background: #fde68a; border-color: #fbbf24; color: #1b1c22; }
 .nt { display: inline-flex; align-items: center; gap: 2px; flex: none; font-style: normal; padding: 0 5px 0 3px; border-radius: 999px; background: #fbbf24; color: #1b1c22; font: 700 10.5px/16px var(--sans); }
 .nt svg.i { width: 11px; height: 11px; }
@@ -680,8 +684,13 @@ dialog.origin::backdrop { background: rgba(4, 4, 6, 0.6); }
 .postit-say { display: flex; flex-direction: column; gap: 6px; padding: 6px 8px 8px; border-top: 1px solid rgba(0, 0, 0, 0.08); }
 .postit-say[hidden] { display: none; }
 .postit .postit-say textarea { min-height: 0; max-height: 25vh; padding: 6px 8px; border-radius: 6px; background: rgba(255, 255, 255, 0.6); font-size: 13px; resize: none; field-sizing: content; }
+/* The reply box with its send button beside it, where the eye is while
+   typing; under it, a note's ways on, an icon each (their names in their
+   tooltips: with words they did not fit in every language). */
+.postit-reply { display: flex; align-items: flex-end; gap: 6px; }
+.postit-reply[hidden] { display: none; }
+.postit .postit-reply textarea { flex: 1; min-width: 0; }
 .postit-acts { display: flex; align-items: center; gap: 6px; }
-.postit-acts .grow { flex: 1; }
 .postit .btn.pill { height: 26px; padding: 0 9px; gap: 4px; background: rgba(255, 255, 255, 0.65); border-color: rgba(0, 0, 0, 0.16); color: #1b1c22; font-weight: 600; }
 .postit .btn.pill:hover { background: #fff; border-color: rgba(0, 0, 0, 0.3); }
 .postit .btn.pill.resolve { background: #16a34a; border-color: #16a34a; color: #fff; }
@@ -862,6 +871,12 @@ dialog.ask p { margin: 0 0 16px; font-size: 14px; line-height: 1.5; }
 .todo.soft { background: var(--ok-soft); border-color: rgba(52, 211, 153, 0.35); padding: 10px 14px; }
 .todo.soft > span, .todo.soft .todo-body > b { color: var(--ok); }
 .todo-lead { margin-left: 8px; color: var(--text); }
+/* A stale recording a green run played against the document as it is now:
+   a person says it is up to date (cockpit.js, renderStamp). */
+.todo-stamp { margin-top: 8px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.todo-stamp[hidden] { display: none; }
+.suite .todo .todo-stamp p { flex: 1 1 280px; margin: 0; font-size: 13px; line-height: 1.5; color: var(--text); }
+.todo-stamp .btn[hidden] { display: none; }
 .offline { background: var(--err-soft); border-color: rgba(248, 113, 113, 0.4); }
 .offline > span, .offline .todo-body > b { color: var(--err); }
 .offline .todo-body > p { margin: 8px 0 0; font-size: 12.5px; color: var(--muted); }

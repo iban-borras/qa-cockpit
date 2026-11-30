@@ -1,5 +1,39 @@
 # Changelog
 
+## Unreleased
+
+- **A note closed leaves the photo.** Resolved or dismissed, its tack goes
+  when its post-it is closed, here and where it was pinned: what is left on
+  the photos is what is left to look at. Until then the post-it shows the
+  state chosen, and «Reopen» takes it back. The inspector's bar says how
+  many the run has closed, «2 closed», and shows them again, in grey, while
+  it is pressed. Kept as a record as before: `notes --all` prints them
+  whole.
+- **A post-it's buttons are icons**, their names and what they do in their
+  tooltips: with words, they did not fit in every language. Its send
+  button sits beside the reply box.
+- **«Still there» on a note from an earlier run.** The person who sees in a
+  later run that its fix did not hold says so in one click: a line in its
+  thread with that run's date, and the words in the reply box with it. A
+  note from an earlier run, read only here, always has its reply box now:
+  it was the only way to say anything under it, and it only showed once
+  somebody had.
+- **A reply sent no longer comes back as unsent.** Sent under a note from
+  an earlier run, its words stayed in the post-it's reply box when the
+  post-it was opened again (the server's copy of the note came while it
+  was on its way). What is typed and not sent still stays with its note.
+- **A stale recording a person can stamp in the cockpit.** A suite's
+  document changed and nobody ran `stamp`: green runs left it «Needs
+  re-recording» with no word on why. A run now keeps the hashes of the
+  document and the recording it played, and when the newest run of both
+  played every test of the recording green, the suite says «Needs a stamp»
+  and offers «It is up to date (stamp it)», for a person who checked that
+  the recording does all the document says now. Never on its own: a test
+  added to the document and not recorded passes green unseen, so the
+  button stays away while the document has tests the recording has not
+  (or the other way round), and says which. A green replay of a stale
+  suite says the same at its end, in the terminal.
+
 ## 0.15.0 (2026-11-23)
 
 - Less time getting ready, measured in one project's group of 26 suites,

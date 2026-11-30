@@ -23,9 +23,9 @@ import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { shown } from '../config.mjs';
+import { recordingOf, shown } from '../config.mjs';
 import { acquireLock, isAlive, lockFileOf, readLock, StackBusy } from '../lock.mjs';
-import { listSuites } from '../suites.mjs';
+import { coverage, listSuites, recordingHash, recordingTests, stampRecording, suiteHash, testId } from '../suites.mjs';
 import { deviceFor, deviceLabel } from '../devices.mjs';
 import { carriedInto, cleanNote, isPending, notesMarkdown, pinnedFileOf, pinnedSeqs, readNotes, readRunFiles, reportSaid, said, writeNotes } from '../notes.mjs';
 import { noteData, readData } from '../stackdata.mjs';
@@ -271,6 +271,18 @@ function stamp() {
   return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
 }
 
+/** The suite's document and recording as they are now, hashed: kept with a
+ *  run, a green one tells whether it played the ones there are now
+ *  (stampOf). Null when either cannot be read. */
+function hashesOf(suite) {
+  try {
+    const recording = recordingHash(CFG, suite);
+    return recording ? { doc: suiteHash(CFG, suite), recording } : null;
+  } catch {
+    return null;
+  }
+}
+
 function newRun(suite, label) {
   const id = `${stamp()}-${suite}`;
   const dir = path.join(COCKPIT_DIR, id);
@@ -280,6 +292,7 @@ function newRun(suite, label) {
     dir,
     suite,
     label,
+    hashes: hashesOf(suite),
     startedAt: new Date().toISOString(),
     endedAt: null,
     status: 'running',
@@ -1509,7 +1522,39 @@ function watchLock() {
 function suitesAndTags() {
   const suites = listSuites(CFG);
   const { tags, problems } = readTags(CFG, new Set(suites.map((x) => x.name)));
-  return { suites: suites.map((x) => ({ ...x, tags: tagsOfSuite(tags, x.name) })), tags, tagsProblems: problems };
+  return { suites: suites.map((x) => ({ ...x, tags: tagsOfSuite(tags, x.name), ...(x.status === 'stale' ? { stamp: stampOf(x.name) } : {}) })), tags, tagsProblems: problems };
+}
+
+/**
+ * What a person needs to say a stale recording is up to date (the page's
+ * «It is up to date»): the document's tests and the recording's side by
+ * side (suites.mjs, coverage), and the green run, if any, that played every
+ * test of the recording there is now against the document there is now.
+ * The newest run that played these two decides: a red one after a green one
+ * leaves none.
+ */
+function stampOf(suite) {
+  const now = hashesOf(suite);
+  const file = recordingOf(CFG, suite);
+  let green = null;
+  if (now && file) {
+    const tests = recordingTests(file);
+    for (const id of listRuns()) {
+      let meta;
+      try {
+        meta = run?.id === id ? run : JSON.parse(fs.readFileSync(path.join(COCKPIT_DIR, id, 'run.json'), 'utf8'));
+      } catch {
+        continue;
+      }
+      if (meta.suite !== suite || !['full', 'replay'].includes(meta.kind) || meta.status === 'running') continue;
+      if (meta.hashes?.doc !== now.doc || meta.hashes?.recording !== now.recording) continue;
+      const passed = new Set(Object.entries(meta.tests ?? {}).filter(([, x]) => x.status === 'passed').map(([title]) => testId(title)));
+      // One test played again (`-g`) says nothing of the rest.
+      if (meta.status === 'passed' && tests.every((t) => passed.has(t))) green = { run: id, at: meta.startedAt };
+      break;
+    }
+  }
+  return { coverage: coverage(CFG, suite), green };
 }
 
 function state() {
@@ -1617,6 +1662,17 @@ async function onAction(body) {
     const inUse = sessionInUse(actor);
     if (inUse) throw new Refusal(inUse, { actor, name: actor[0].toUpperCase() + actor.slice(1), suite: task?.suite ?? '' });
     return playAs(actor);
+  }
+  if (action === 'stamp') {
+    // A person's word that the recording covers the suite's document as it
+    // is now (suites.mjs, stampRecording): never a run's, green or not. It
+    // touches no stack, so it goes ahead with a run going on.
+    const s = pick();
+    if (!s.recorded) throw new Refusal('no_recording', { suite: s.name });
+    const header = stampRecording(CFG, s.name);
+    log(`[cockpit] ${s.name}: its recording marked as up to date by hand (${header})`);
+    broadcast('tags', suitesAndTags());
+    return { ok: true };
   }
   if (task) throw new Refusal('task_running');
   const held = readLock(LOCK_FILE);

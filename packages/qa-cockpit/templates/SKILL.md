@@ -304,6 +304,14 @@ change the data (they send, delete, sign out), so a replay always wants
 setup», stop and run `reset` and `setup <suite>` first, unless you are
 running one test again on purpose.
 
+A green replay never stamps a stale recording: a test added to the suite
+and not recorded passes unseen, since nothing plays it. When a whole replay
+of a stale suite is green, its end says so and names the suite's tests the
+recording has none for. `stamp` only a recording you checked does all the
+suite says now (after recording it, as the director does). In the cockpit,
+a person can say the same with «It is up to date», offered after such a
+green run when no test of the suite is missing from the recording.
+
 ## The director (GENERATE)
 
 1. Read the suite. Every row is a `test.step` named «n · Who: what they
@@ -365,9 +373,10 @@ recording waits for the page to come back before its next action.
 A person reviewing a run in the cockpit can pin notes on its photos: each
 one a tack on the very point of the page it is about, and a text. A note
 has a state: **open** (to act on), **to verify** (fixed, for the person to
-look at), **resolved** or **dismissed** (closed, and kept on its photo as
-a record). Under it, a thread: what the person and agents said about it
-since, and each change of state. When you are asked to act on them:
+look at), **resolved** or **dismissed** (closed: off its photo in the
+cockpit, and kept as a record). Under it, a thread: what the person and
+agents said about it since, and each change of state. When you are asked
+to act on them:
 
 1. `npx qa-cockpit notes` prints the newest run with open notes
    (`notes <run>` for another, `--list` for the runs that have some and
@@ -406,12 +415,14 @@ since, and each change of state. When you are asked to act on them:
    was pinned (`notes <that run>` prints it whole). It is still one note:
    what you say under it goes to its own run. Look at this run's photo
    before answering: what it asked may already hold (`notes verify <id>
-   "Holds in the run <run>: <what you see>"`). A pin on an action moved
-   with it; any other stays where it was, and the page may have moved
-   under it. **Not in this run** means the run played its test without
-   that photo: the step changed or is gone; say so under the note, and ask
-   the person whether it still applies. Notes pinned before 0.14.0 do not
-   follow: nothing could close a note then.
+   "Holds in the run <run>: <what you see>"`). A person who sees it is not
+   fixed there says so in one click, «Still there», a line in its thread
+   with that run's date, in their own language: the fix did not hold. A
+   pin on an action moved with it; any other stays where it was, and the
+   page may have moved under it. **Not in this run** means the run played
+   its test without that photo: the step changed or is gone; say so under
+   the note, and ask the person whether it still applies. Notes pinned
+   before 0.14.0 do not follow: nothing could close a note then.
 
 ## Reports from «Play as» (when a person says they made one)
 
