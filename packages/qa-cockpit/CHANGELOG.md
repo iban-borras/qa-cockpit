@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.16.0 (2026-11-30)
 
 - **A note closed leaves the photo.** Resolved or dismissed, its tack goes
   when its post-it is closed, here and where it was pinned: what is left on
