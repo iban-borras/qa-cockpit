@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.17.0 (2026-12-07)
 
 - **A phone keeps its touch screen after a step's photo.** On a touch
   screen, Chromium takes a page longer than its window by setting the
