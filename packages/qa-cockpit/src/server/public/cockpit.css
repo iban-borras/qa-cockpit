@@ -554,6 +554,9 @@ dialog.play-dialog { width: min(480px, 92vw); }
 .caption .settle-line { font-size: 12px; color: var(--warn); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .caption .settle-line:empty { display: none; }
 .caption .settle-line svg.i { width: 12px; height: 12px; vertical-align: -2px; }
+.caption .touch-line { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.caption .touch-line:empty { display: none; }
+.caption .touch-line svg.i { width: 12px; height: 12px; vertical-align: -2px; }
 .caption .console-line { font-size: 12px; color: var(--err); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .caption .console-line:empty { display: none; }
 .caption .console-line svg.i { width: 12px; height: 12px; vertical-align: -2px; }

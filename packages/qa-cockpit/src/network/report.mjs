@@ -486,6 +486,7 @@ function analyseTest(t, own, dev) {
     key: t.key,
     id,
     title: t.meta.test,
+    file: t.meta.file ?? null,
     status: t.meta.status ?? null,
     steps,
     people,
@@ -509,7 +510,13 @@ const weight = (f) => (f.kind === 'chain' ? f.count * 1e6 + f.ms : f.kind === 'h
 export function analyse(run, { test = null } = {}) {
   const own = ownOrigins(run);
   const dev = devServerOf(run.tests.flatMap((t) => Object.values(t.hars).flatMap((h) => h.log.entries ?? [])));
-  const tests = run.tests.filter((t) => !test || t.meta.id === test || t.key === test).map((t) => analyseTest(t, own, dev));
+  const chosen = run.tests.filter((t) => !test || t.meta.id === test || t.key === test);
+  const tests = chosen.map((t) => analyseTest(t, own, dev));
+  // Answered calls whose time is Playwright's, their queue left out: their
+  // own request could not be told for sure (capture.mjs, fixTimes).
+  const queueUnknown = chosen
+    .flatMap((t) => Object.values(t.hars).flatMap((h) => h.log.entries ?? []))
+    .filter((e) => e._qaQueueUnknown && e.response?.status > 0).length;
   // The run's order, for the places of a pattern.
   tests.forEach((t, i) => {
     for (const f of t.findings) f.order = i * 10_000 + (f.step ?? -1);
@@ -523,6 +530,7 @@ export function analyse(run, { test = null } = {}) {
     meta: run.meta,
     devServer: dev,
     strictDoubles: sum(tests.map((t) => t.strictDoubles)),
+    queueUnknown,
     tests,
     findings,
     uncompressed: { count: sum(tests.map((t) => t.uncompressed.count)), bytes: sum(tests.map((t) => t.uncompressed.bytes)) },
@@ -721,6 +729,11 @@ export function reportText(a, { shown, cli }) {
   out.push(`- ${summaryOf(a)}`);
   out.push(`- Its HARs, without their secrets: \`${shown(a.dir)}/<test>/<person>.har\` (DevTools draws one: Network, Import HAR)`);
   out.push('- The timings are this copy’s (its stack on this machine, its data): trust the counts, the chains, the repeats and the sizes; read the milliseconds as a hint.');
+  if (a.queueUnknown) {
+    out.push(
+      `- ${a.queueUnknown === 1 ? '1 answered call keeps' : `${a.queueUnknown} answered calls keep`} Playwright’s own time, without the wait in the browser’s queue (\`_qaQueueUnknown\` in the HAR): its own request could not be told for sure (one that ended as its page closed, say). Read it as a floor.`,
+    );
+  }
   out.push(...devText(a));
   out.push(`- A change is measured against this run: \`replay ${a.meta.suite} --network\` again, then \`${cli} network --against previous\`.`);
   if (a.meta.cockpit) out.push('- The cockpit followed this run: its traces and photos slow it a little. Compare runs made the same way.');
@@ -739,6 +752,11 @@ export function reportText(a, { shown, cli }) {
 // test's own (a timer, a stream that drops) by its test alone: whoever of
 // its people showed it most changes from run to run.
 const findingKey = (f) => (f.step === null ? `${patternOf(f)}|${f.id}` : `${patternOf(f)}|${f.id}|${f.person}`);
+
+// One test in two runs: its file and its whole title (and its repeat or
+// retry), not its folder, whose name 0.17.0 made the whole title's
+// (capture.mjs, testKey): a run from before it still compares.
+const sameTest = (t) => (t.title ? `${t.file ?? ''}|${t.title}${/(-repeat\d+)?(-retry\d+)?$/.exec(t.key)?.[0] ?? ''}` : t.key);
 
 /**
  * What changed from one run to another: the steps whose calls changed, and
@@ -765,12 +783,12 @@ export function compareText(now, before, { shown }) {
   out.push(`- Their HARs: \`${shown(now.dir)}\`, \`${shown(before.dir)}\``, '');
 
   const rowsBefore = new Map();
-  for (const t of before.tests) for (const r of t.rows) rowsBefore.set(`${t.key}|${r.step}|${r.person}`, { t, r });
+  for (const t of before.tests) for (const r of t.rows) rowsBefore.set(`${sameTest(t)}|${r.step}|${r.person}`, { t, r });
   // Nearly every step slower (or faster) by the same much: the machine,
   // busier one time than the other, more than the app (found in CritKeep:
   // a run made under load took twice as long, every step).
   const ratios = now.tests
-    .flatMap((t) => t.rows.map((r) => [r, rowsBefore.get(`${t.key}|${r.step}|${r.person}`)?.r]))
+    .flatMap((t) => t.rows.map((r) => [r, rowsBefore.get(`${sameTest(t)}|${r.step}|${r.person}`)?.r]))
     .filter(([r, b]) => b && r.span > 50 && b.span > 50)
     .map(([r, b]) => r.span / b.span);
   const pace = median(ratios);
@@ -797,7 +815,7 @@ export function compareText(now, before, { shown }) {
   const none = { calls: 0, asked: [], chain: null, chains: [], peak: 0, span: 0, bytes: 0, errors: [] };
   for (const t of now.tests) {
     for (const r of t.rows) {
-      const key = `${t.key}|${r.step}|${r.person}`;
+      const key = `${sameTest(t)}|${r.step}|${r.person}`;
       seen.add(key);
       const b = rowsBefore.get(key)?.r ?? none;
       // What the app asked, not when nor how often by a moment's play: the
@@ -848,6 +866,7 @@ export function reportJson(a) {
     meta: a.meta,
     devServer: a.devServer,
     strictDoubles: a.strictDoubles,
+    queueUnknown: a.queueUnknown,
     findings: a.findings,
     uncompressed: a.uncompressed,
     tests: a.tests.map(({ findings, ...t }) => t),

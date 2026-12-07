@@ -383,7 +383,12 @@ to act on them:
    their states). Per photo: the photo, the copy «with the pins», the page,
    the device and the recording line. A step's photo is the whole page as
    the step left it; an action's is the window just before that action
-   (the report names it). Per pin: its state and id, its point in the
+   (the report names it). On a touch screen (a phone, a tablet), a step's
+   photo of a page longer than its window is painted as with a mouse:
+   Chromium cannot take it otherwise, and the cockpit says so under it.
+   What the app sizes for a finger (`pointer: coarse`) shows smaller there
+   than on the action photos: judge a size on those, and say so under a
+   note that asks about one. Per pin: its state and id, its point in the
    photo's CSS pixels, whether it was on screen, the action of the step it
    falls on, the text and the thread. A closed note is one line (`--all`:
    whole).
@@ -491,6 +496,13 @@ instrument the app, or write a test of your own for it.
    left still deserves a look in the code before you call it the app's.
    For a measure, the network of the built front, served at the same
    address («A page that loads slowly», under the videos), is the one.
+   A call's time runs from when the page asked for it, so it includes its
+   wait in the browser's queue for a free connection (`timings.blocked` in
+   its HAR): calls sent at once wait for each other, which fewer calls at
+   once mend, not a faster server. The run report of a cockpit's run says
+   it per request too: `queued`, `connect`, `server` (sent to first byte),
+   `download`. A call the report says keeps Playwright's own time could
+   not be told apart from another of its address: its queue is not in it.
 4. **What you deliver is a report, not a refactor.** The findings ranked by
    what they cost the person who waits and what fixing them costs, the cheap
    ones first: two calls that can go together, a call made twice, a list that

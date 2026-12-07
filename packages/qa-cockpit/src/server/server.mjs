@@ -1337,6 +1337,9 @@ function onFrame(f) {
     location,
     viewport: viewportOf(f.viewport),
     scroll: f.scroll && Number.isFinite(f.scroll.y) ? { x: Number(f.scroll.x) || 0, y: Number(f.scroll.y) || 0 } : { x: 0, y: 0 },
+    // A touch screen's page, its whole-page photo painted as with a mouse
+    // (worker.mjs, wholePhoto).
+    pointerFine: f.pointerFine === true,
     marks,
     device,
     requests: (Array.isArray(f.requests) ? f.requests : []).slice(0, 200).map((r) => ({
@@ -1346,6 +1349,8 @@ function onFrame(f) {
       status: Number(r.status) || 0,
       ms: Number.isFinite(Number(r.ms)) && r.ms !== null ? Math.max(0, Math.round(Number(r.ms))) : null,
       at: Number.isFinite(Number(r.at)) ? Number(r.at) : null,
+      // Where its time went (worker.mjs, phasesOf).
+      ...Object.fromEntries(['queued', 'connect', 'server', 'download'].map((k) => [k, Number.isFinite(r[k]) ? Math.max(0, Math.round(r[k])) : null])),
     })),
     masks: masksOf(f.masks),
     console: consoleOf(f.console),

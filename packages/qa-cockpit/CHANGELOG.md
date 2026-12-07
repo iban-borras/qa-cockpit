@@ -1,5 +1,45 @@
 # Changelog
 
+## Unreleased
+
+- **A phone keeps its touch screen after a step's photo.** On a touch
+  screen, Chromium takes a page longer than its window by setting the
+  device's size again, and the touch screen was lost on the way: the rest
+  of the test went on as with a mouse (`pointer: fine`, no touch points),
+  and a suite had to tell it again after each step. It is told again after
+  each photo.
+- **The cockpit says when a step's photo is painted as with a mouse.** That
+  photo itself cannot be taken otherwise in Chromium (one in a window as
+  long as the page would stretch what is sized to the window and move what
+  is fixed to its foot), so what the app sizes for a finger shows smaller
+  there than on the action photos, which are taken at the window. A line
+  under it says so, and the frame keeps it (`pointerFine`).
+- **Where a request's time went.** Each request of a step keeps its parts
+  as the browser tells them: `queued` (waiting in the browser for a free
+  connection), `connect` (opening one), `server` (from sent to its first
+  byte) and `download`. The inspector says the parts worth saying of a
+  step's slowest call («2462 ms (queued 1.9 s, server 448 ms)»), and the
+  run report gives them per request, with the server's median and the
+  longest queue per endpoint: a call slow because of the calls sent with
+  it is no longer read as one slow in its server.
+- **`replay --network`: a call's time is its own.** Its time to the last
+  byte came from Playwright's record of the same address, the first not
+  yet taken; a call that failed before it left (refused, cancelled in its
+  queue) has no start, was taken first, and lent its end to a success of
+  the same address: 200 ms read as 49 s in one project. A call is now known
+  by its address and how many of the same came before it (the order the
+  HAR keeps), and its start must agree; one that cannot be told for sure
+  keeps Playwright's time, marked `_qaQueueUnknown`, and the report counts
+  them.
+- **`replay --network`: one folder per test.** A test's HARs went to a
+  folder named by its file and its id, so the tests a loop makes with one
+  id (a T10 on a phone, a tablet and a desk) wrote over each other, the
+  last one kept. The folder now carries the whole title
+  (`chat-T1-a-message-reaches-the-other-person-live`, a long one cut with
+  a mark of the whole) and the project's name when there are several.
+  `network --test T10` still finds them by id, and `--against` matches a
+  test by its file and title, so a run from before still compares.
+
 ## 0.16.0 (2026-11-30)
 
 - **A note closed leaves the photo.** Resolved or dismissed, its tack goes

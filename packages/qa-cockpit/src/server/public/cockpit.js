@@ -181,6 +181,23 @@ function fmtDur(ms) {
 // A step this long is worth a look: it is painted amber in the inspector.
 const SLOW_STEP_MS = 10_000;
 
+// WHERE A REQUEST'S TIME WENT (worker.mjs, phasesOf): the parts worth
+// saying, a tenth of it or more, so that a call slow in the browser's queue
+// is not read as one slow in the server. Requests of runs before 0.17.0
+// have none.
+const PHASES = ['queued', 'connect', 'server', 'download'];
+const msSaid = (ms) => (ms >= 1000 ? fmtDur(ms) : `${ms} ms`);
+// The same in the run report, every part that took a millisecond or more.
+function phasesMd(q) {
+  const said = PHASES.filter((k) => Number.isFinite(q[k]) && q[k] >= 1).map((k) => `${k} ${q[k]} ms`);
+  return said.length ? ` (${said.join(', ')})` : '';
+}
+function phasesSaid(q) {
+  if (!PHASES.some((k) => Number.isFinite(q[k]))) return '';
+  const said = PHASES.filter((k) => Number.isFinite(q[k]) && q[k] >= 10 && q[k] >= (q.ms ?? 0) / 10);
+  return said.map((k) => t(`ins.req_${k}`, { d: msSaid(q[k]) })).join(', ');
+}
+
 // ---------------------------------------------------------------- state
 
 const S = {
@@ -1936,8 +1953,9 @@ function renderInspector(first = false) {
     // The slowest call to the app's backend: a page load is the front's
     // dev server in the QA stack, not something production pays.
     const slowest = [...(f.requests ?? [])].filter((q) => q.kind !== 'page' && Number.isFinite(q.ms)).sort((a, b) => b.ms - a.ms)[0];
+    const parts = slowest ? phasesSaid(slowest) : '';
     const reqs = f.requests?.length
-      ? tn('ins.requests', f.requests.length, { req: slowest ? `${slowest.method} ${slowest.path.split('?')[0]} ${slowest.ms} ms` : '' })
+      ? tn('ins.requests', f.requests.length, { req: slowest ? `${slowest.method} ${slowest.path.split('?')[0]} ${slowest.ms} ms${parts ? ` (${parts})` : ''}` : '' })
       : null;
     // Which language the photo is in, when not the suite's own; or why this
     // step has none of its other languages.
@@ -1959,6 +1977,7 @@ function renderInspector(first = false) {
   $('insHandOff').innerHTML = !ins.live && f && !isAction(f) ? handOffLine(f.realtime) : '';
   $('insSettle').innerHTML = !ins.live && f && !isAction(f) ? settleLine(f) : '';
   $('insReload').innerHTML = !ins.live && f && !isAction(f) ? reloadLine(f) : '';
+  $('insTouch').innerHTML = !ins.live && f && !isAction(f) ? touchLine(f) : '';
   $('insConsole').innerHTML = !ins.live && f && !isAction(f) ? consoleLine(f) : '';
   $('insCopyInfo').hidden = ins.live || !f;
   $('insChangesLine').innerHTML = !ins.live && f ? changeLine(f) : '';
@@ -2095,7 +2114,9 @@ function runReport(notesMd = '') {
     'How to read it: one section per test, in the order they ran. A step\'s time runs from its start to its',
     'photo and includes the recording\'s own waits, not the cockpit\'s photos (their time is said apart); the',
     'requests are the app\'s, with their own time, so a step slow because of the app shows there. A «page',
-    'load» is the front\'s own server, not the API.',
+    'load» is the front\'s own server, not the API. A request\'s time is split where the browser said it:',
+    '«queued» waiting in the browser for a free connection, «connect» opening one, «server» from sent to',
+    'the first byte (the network and the server\'s work), «download» to the last.',
     'Actions and requests carry their offset from the step\'s start. «context» photos are people a failed',
     'step does not name, photographed as they were. A step\'s photo is the whole page once its checks',
     'passed; each action (a click, a field typed in, a key pressed) has a photo of its own, the window',
@@ -2229,25 +2250,39 @@ function runReport(notesMd = '') {
         .replace(/\/\d+(?=\/|$)/g, '/{n}');
       const key = `${q.method} ${path}`;
       if (!byEndpoint.has(key)) byEndpoint.set(key, []);
-      byEndpoint.get(key).push(q.ms);
+      byEndpoint.get(key).push(q);
     }
   }
   if (byEndpoint.size) {
+    const median = (xs) => (xs.length ? xs.sort((a, b) => a - b)[Math.floor(xs.length / 2)] : null);
     const rows = [...byEndpoint.entries()]
-      .map(([key, ms]) => {
-        ms.sort((a, b) => a - b);
-        return { key, n: ms.length, p50: ms[Math.floor(ms.length / 2)], max: ms.at(-1), total: ms.reduce((a, b) => a + b, 0) };
+      .map(([key, calls]) => {
+        const ms = calls.map((q) => q.ms).sort((a, b) => a - b);
+        const queued = calls.map((q) => q.queued).filter(Number.isFinite);
+        return {
+          key,
+          n: ms.length,
+          p50: ms[Math.floor(ms.length / 2)],
+          max: ms.at(-1),
+          total: ms.reduce((a, b) => a + b, 0),
+          server: median(calls.map((q) => q.server).filter(Number.isFinite)),
+          queued: queued.length ? Math.max(...queued) : null,
+        };
       })
       .sort((a, b) => b.total - a.total);
+    const cell = (v) => (v === null ? '–' : `${v} ms`);
     lines.push(
       '## The API by endpoint',
       '',
       'Every call to the backend in this run, slowest in total first. Times are the browser\'s (network',
       'included), against a stack under test: compare them with each other more than with production.',
+      '«Server p50» runs from the call sent to its first byte (the network and the server\'s work); «Most',
+      'queued» is the longest a call of it waited in the browser before it went out, for a free connection:',
+      'a call slow there is slow because of the calls sent with it, not because of its server.',
       '',
-      '| Endpoint | Calls | p50 | Max | Total |',
-      '|---|---:|---:|---:|---:|',
-      ...rows.slice(0, 25).map((x) => `| \`${x.key}\` | ${x.n} | ${x.p50} ms | ${x.max} ms | ${x.total} ms |`),
+      '| Endpoint | Calls | p50 | Max | Server p50 | Most queued | Total |',
+      '|---|---:|---:|---:|---:|---:|---:|',
+      ...rows.slice(0, 25).map((x) => `| \`${x.key}\` | ${x.n} | ${x.p50} ms | ${x.max} ms | ${cell(x.server)} | ${cell(x.queued)} | ${x.total} ms |`),
       '',
     );
   }
@@ -2290,7 +2325,7 @@ function runReport(notesMd = '') {
         } else if (acts.length) lines.push(`  - Actions: ${acts.map(({ m }, i) => `${markNo(m, i)}. ${m.kind} «${m.label}»${off(m.at)}`).join('; ')}`);
         const reqs = [...(f.requests ?? [])].sort((a, b) => (b.ms ?? -1) - (a.ms ?? -1));
         if (reqs.length) {
-          const shown = reqs.slice(0, 10).map((q) => `${q.kind === 'page' ? 'page load ' : ''}${q.method} ${q.path} ${q.status || 'failed'} in ${Number.isFinite(q.ms) ? `${q.ms} ms` : 'n/a'}${off(q.at)}`);
+          const shown = reqs.slice(0, 10).map((q) => `${q.kind === 'page' ? 'page load ' : ''}${q.method} ${q.path} ${q.status || 'failed'} in ${Number.isFinite(q.ms) ? `${q.ms} ms` : 'n/a'}${phasesMd(q)}${off(q.at)}`);
           lines.push(`  - Requests (${reqs.length}, slowest first): ${shown.join('; ')}${reqs.length > 10 ? '; …' : ''}`);
         }
         const where = (x) => (x.box ? ` at ${x.box.x},${x.box.y} (${x.box.w}×${x.box.h})` : '');
@@ -2880,6 +2915,15 @@ function reloadLine(f) {
   return `<span title="${esc(text)}">${icon('rotate', 'sm')} ${esc(text)}</span>`;
 }
 
+// A TOUCH SCREEN'S PAGE, PAINTED AS WITH A MOUSE (worker.mjs, wholePhoto): Chromium
+// cannot photograph a page longer than its window with its touch screen, so
+// what the app sizes for a finger shows smaller on the step's photo than on
+// its actions'. Said under the photo, for a person reviewing sizes.
+function touchLine(f) {
+  if (!f.pointerFine) return '';
+  return `<span title="${esc(t('ins.touch_photo_tip'))}">${icon('info', 'sm')} ${esc(t('ins.touch_photo'))}</span>`;
+}
+
 /** A step's badge in the inspector's list: the page said something went wrong there. */
 const consoleBadge = (f) => (f.console?.length ? `<i class="fc con" title="${esc(t('ins.console', { n: f.console.length }))}">${icon('flag', 'sm')}${f.console.length}</i>` : '');
 
@@ -3378,7 +3422,7 @@ $('insCopyInfo').onclick = async () => {
     return c.textContent.replace(/\s+/g, ' ').trim();
   };
   const errors = isAction(f) ? [] : (f.console ?? []);
-  const lines = ['insCap', 'insWhere', 'insMarksList', 'insFindsList', 'insHandOff', 'insSettle', 'insReload', 'insConsole', 'insChangesLine'].flatMap((id) =>
+  const lines = ['insCap', 'insWhere', 'insMarksList', 'insFindsList', 'insHandOff', 'insSettle', 'insReload', 'insTouch', 'insConsole', 'insChangesLine'].flatMap((id) =>
     id !== 'insConsole' ? [plain($(id))] : errors.length ? [`${t('ins.console', { n: errors.length })}:`, ...errors.map((c) => `- ${c.text}`)] : [],
   );
   const btn = $('insCopyInfo');

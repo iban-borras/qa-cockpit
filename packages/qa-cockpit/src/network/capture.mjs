@@ -3,7 +3,8 @@
 // `qa-cockpit network` to read (report.mjs) and DevTools to draw. Silent
 // unless the CLI set QA_NETWORK_DIR, so a replay never pays for it.
 //
-// In <QA_NETWORK_DIR>/<file>-<test>/ (chat-T1, chat-T2...):
+// In <QA_NETWORK_DIR>/<file>-<test>/ (chat-T1-a-message-reaches-the-other-…,
+// one folder per test, its whole title in its name: testKey):
 //   - test.json: the test, its file and status, and each step with when it
 //     began and ended, on the clock of the requests;
 //   - <person>.har: their browser context's requests, from Playwright's own
@@ -13,8 +14,10 @@
 //     does). Its time runs to the response's last byte: Playwright's
 //     leaves out the time a request waits for a connection
 //     (`timings.blocked` here), which is the time requests sent at once
-//     lose to each other. `log._qaCockpit.inputs` says when the person
-//     pressed, typed or chose something: a call that follows was theirs.
+//     lose to each other; `_qaQueueUnknown` on one whose own request could
+//     not be told for sure, which keeps Playwright's time (fixTimes).
+//     `log._qaCockpit.inputs` says when the person pressed, typed or chose
+//     something: a call that follows was theirs.
 //
 // Playwright writes its raw HAR into a folder of the system's temporary
 // files, read and deleted when the person's context closes: only the clean
@@ -22,8 +25,8 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { randomBytes } from 'node:crypto';
-import { testIdOf } from '../video/script.mjs';
+import { createHash, randomBytes } from 'node:crypto';
+import { testIdOf, testTitleOf } from '../video/script.mjs';
 import { machineSecrets, sanitizeHar } from './sanitize.mjs';
 
 const DIR = process.env.QA_NETWORK_DIR || '';
@@ -64,21 +67,34 @@ function testOf(testInfo) {
   return t;
 }
 
-const slug = (s) =>
-  String(s)
+const SLUG_MAX = 40;
+
+/** Words for a folder's name: a long one is cut, with a mark of the whole so that two never meet. */
+const slug = (s) => {
+  const whole = String(s)
     .normalize('NFD')
     .replace(/[̀-ͯ]/g, '')
     .replace(/[^\w]+/g, '-')
     .replace(/^-+|-+$/g, '')
-    .slice(0, 40)
-    .toLowerCase() || 'test';
+    .toLowerCase();
+  if (whole.length <= SLUG_MAX) return whole || 'test';
+  return `${whole.slice(0, SLUG_MAX).replace(/-+$/, '')}-${createHash('sha1').update(whole).digest('hex').slice(0, 6)}`;
+};
 
-/** «recordings/chat.spec.mjs», «T1 · …» → chat-T1 (a repeat or a retry says so). */
+/**
+ * «recordings/chat.spec.mjs», «T1 · Who is here» → chat-T1-who-is-here.
+ * The whole title, since a loop may give several tests one id (a T10 on a
+ * phone, a tablet and a desk), and each test is a folder of its own; the
+ * project's name when the config has several; a repeat or a retry says so.
+ */
 function testKey(testInfo) {
   const file = path.basename(testInfo.file).replace(/\.(spec|setup|test)\.[cm]?[jt]s$/, '').replace(/\.[cm]?[jt]s$/, '');
+  const id = testIdOf(testInfo.title);
+  const words = slug(id ? testTitleOf(testInfo.title) : testInfo.title);
+  const project = (testInfo.config?.projects?.length ?? 0) > 1 && testInfo.project?.name ? `-${slug(testInfo.project.name)}` : '';
   const repeat = testInfo.repeatEachIndex ? `-repeat${testInfo.repeatEachIndex + 1}` : '';
   const retry = testInfo.retry ? `-retry${testInfo.retry}` : '';
-  return `${file}-${testIdOf(testInfo.title) ?? slug(testInfo.title)}${repeat}${retry}`.replace(/[^\w.-]+/g, '_');
+  return `${file}-${id ? `${id}-` : ''}${words}${project}${repeat}${retry}`.replace(/[^\w.-]+/g, '_');
 }
 
 // The raw HARs' folders not yet deleted: gone with the worker, whatever
@@ -116,6 +132,9 @@ export function harFor(id, testInfo) {
     tmp,
     raw,
     finished: [],
+    // How many requests of each method and address the context made: the
+    // HAR has as many entries for it, in the same order, or none is paired.
+    made: new Map(),
     inputs: [],
     options: { recordHar: { path: raw, content: BODIES ? 'embed' : 'omit', mode: 'full' } },
   };
@@ -157,12 +176,29 @@ function inputScript() {
  */
 export async function watch(har, context) {
   if (!har) return;
+  // Each request is known by its method and address and by how many of
+  // the same came before it: Playwright's HAR writes its entries in the
+  // order the requests were made, so the nth of an address there is the
+  // nth here. Its time alone cannot tell them apart: the same address asked
+  // for several times at once leaves at one moment and ends seconds apart.
+  /** @type {WeakMap<object, { key: string, n: number }>} */
+  const which = new WeakMap();
+  context.on('request', (request) => {
+    const key = keyOf(request.method(), request.url());
+    const n = har.made.get(key) ?? 0;
+    har.made.set(key, n + 1);
+    which.set(request, { key, n });
+  });
   const done = (request) => {
+    const id = which.get(request);
+    if (!id) return;
     try {
       const t = request.timing();
+      // A request that failed before it left (refused, cancelled in its
+      // queue) has no start: no time of its own is known.
       const start = t.startTime > 0 ? t.startTime : null;
       const end = start !== null && t.responseEnd >= 0 ? start + t.responseEnd : Date.now();
-      if (har.finished.length < 50_000) har.finished.push({ key: keyOf(request.method(), request.url()), start, end });
+      if (har.finished.length < 50_000) har.finished.push({ ...id, start, end });
     } catch {
       // A time missing is Playwright's own, kept.
     }
@@ -185,32 +221,52 @@ export function stepRecorded(testInfo, step) {
   testOf(testInfo).steps.push(step);
 }
 
+// How far apart the HAR's start of a request and Playwright's own may be:
+// the same moment, on two roundings of one clock (a millisecond or two).
+const SAME_START_MS = 50;
+
 /**
  * Each entry's time to its last byte, and the wait for a connection in
  * `blocked`. Playwright's HAR starts a request when the page asks for it,
  * and counts its time from when it left the queue: the queue is lost.
+ *
+ * An entry takes the time of its own request only (`watch`: the nth of its
+ * address), when the context made as many of that address as the HAR has
+ * and both say it began at the same moment. Any other, and one with no
+ * start (failed before it left), keeps Playwright's time, and
+ * `_qaQueueUnknown` says its queue is not in it: a time borrowed from
+ * another request of the same address could be seconds off either way.
  */
-function fixTimes(har, finished) {
-  /** @type {Map<string, { start: number | null, end: number }[]>} */
-  const pool = new Map();
+function fixTimes(har, finished, made = new Map()) {
+  /** @type {Map<string, Map<number, { start: number | null, end: number }>>} */
+  const byKey = new Map();
   for (const f of finished) {
-    if (!pool.has(f.key)) pool.set(f.key, []);
-    pool.get(f.key).push(f);
+    if (!Number.isInteger(f.n)) continue;
+    if (!byKey.has(f.key)) byKey.set(f.key, new Map());
+    byKey.get(f.key).set(f.n, f);
   }
-  for (const list of pool.values()) list.sort((a, b) => (a.start ?? 0) - (b.start ?? 0));
-  const entries = [...(har.log?.entries ?? [])].sort((a, b) => Date.parse(a.startedDateTime) - Date.parse(b.startedDateTime));
+  // A WebSocket is no request of the page's (no `request` event): left out
+  // of the count, as it is of `made`.
+  const entries = (har.log?.entries ?? []).filter((e) => e._resourceType !== 'websocket');
+  const inHar = new Map();
   for (const e of entries) {
-    const list = pool.get(keyOf(e.request?.method, e.request?.url));
-    if (!list?.length) continue;
+    const key = keyOf(e.request?.method, e.request?.url);
+    inHar.set(key, (inHar.get(key) ?? 0) + 1);
+  }
+  const seen = new Map();
+  for (const e of entries) {
+    const key = keyOf(e.request?.method, e.request?.url);
+    const n = seen.get(key) ?? 0;
+    seen.set(key, n + 1);
+    // A stream (EventSource) is open until the page closes: its time is how
+    // long it stayed, already.
+    if (e._resourceType === 'eventsource') continue;
+    const f = inHar.get(key) === made.get(key) ? byKey.get(key)?.get(n) : null;
     const began = Date.parse(e.startedDateTime);
-    // The same request, the first not yet taken: it leaves the queue when
-    // the page asked for it or after.
-    const i = list.findIndex((f) => f.start === null || f.start >= began - 2);
-    if (i === -1) continue;
-    const [f] = list.splice(i, 1);
-    // A stream (EventSource, WebSocket) is open until the page closes: its
-    // time is how long it stayed, already.
-    if (e._resourceType === 'eventsource' || e._resourceType === 'websocket') continue;
+    if (!f || f.start === null || !(Math.abs(f.start - began) <= SAME_START_MS)) {
+      e._qaQueueUnknown = true;
+      continue;
+    }
     const total = Math.round(f.end - began);
     if (!(total >= 0)) continue;
     const t = (e.timings ??= {});
@@ -253,7 +309,7 @@ export async function saved(har, { testInfo, device = null }) {
     fs.mkdirSync(dir, { recursive: true });
     if (fs.existsSync(har.raw)) {
       const log = JSON.parse(fs.readFileSync(har.raw, 'utf8'));
-      fixTimes(log, har.finished);
+      fixTimes(log, har.finished, har.made);
       placeSteps(log, t.steps);
       // Before the cleaning, so that it reaches these too.
       log.log._qaCockpit = { test: t.title, file: t.file, person: har.id, device, steps: t.steps, inputs: har.inputs };

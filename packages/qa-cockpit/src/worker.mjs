@@ -80,6 +80,26 @@ const addressOf = (url) => {
     return String(url);
   }
 };
+/**
+ * Where a request's time went, from Playwright's timing (each mark from its
+ * start, -1 when the browser had none): `queued`, until it began to go out
+ * (the browser's queue: a connection free for it); `connect`, opening one
+ * (its name, the connection, the handshake); `server`, from sent to its
+ * first byte (the network and the server's work); `download`, to its last.
+ * Null for a part the browser did not say: a failed one, or one from its
+ * cache.
+ */
+function phasesOf(t) {
+  const part = (from, to) => (from >= 0 && to >= from ? Math.round(to - from) : null);
+  const opened = [t.domainLookupStart, t.connectStart].find((x) => x >= 0) ?? -1;
+  return {
+    queued: part(0, opened >= 0 ? opened : t.requestStart),
+    connect: opened >= 0 ? part(opened, t.requestStart) : null,
+    server: part(t.requestStart, t.responseStart),
+    download: part(t.responseStart, t.responseEnd),
+  };
+}
+
 // A call as a person reads it: its path, never its query (a token may travel there).
 const pathOfCall = (url) => {
   try {
@@ -200,6 +220,45 @@ export function quietly(page, fn) {
 
 const newPhotoFile = (actor) => path.join(FRAMES_DIR, `${Date.now()}-${actor}-${Math.random().toString(36).slice(2, 6)}.jpg`);
 
+// Chromium takes a page longer than its window by setting the device's
+// size again for the photo, and the touch screen is lost on the way: the
+// photo paints the page as with a mouse (`pointer: fine`, a control sized
+// for a finger at its mouse size), and the page stays so after it, its
+// taps lost to the rest of the test. No photo of the whole page keeps it
+// (one in a window as long as the page would stretch what is sized to the
+// window, and move what is fixed to its foot), so the touch screen is
+// told again after it, and the frame says how the photo was painted.
+const cdpOf = new WeakMap();
+
+async function retouch(page, points) {
+  try {
+    if (page.context().browser()?.browserType().name() !== 'chromium') return;
+    let cdp = cdpOf.get(page);
+    if (!cdp) {
+      cdp = await page.context().newCDPSession(page);
+      cdpOf.set(page, cdp);
+    }
+    await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: points });
+  } catch {
+    // The page went, or its browser has none: nothing to give back.
+  }
+}
+
+/**
+ * A photo of the whole page, and where the person was looking. `fine`:
+ * a touch screen's page, painted as with a mouse (above).
+ */
+async function wholePhoto(page, file) {
+  const at = await page
+    .evaluate(() => ({ x: scrollX, y: scrollY, touch: matchMedia('(pointer: coarse)').matches ? navigator.maxTouchPoints || 1 : 0 }))
+    .catch(() => ({ x: 0, y: 0, touch: 0 }));
+  await page.screenshot({ path: file, type: 'jpeg', quality: 60, scale: 'css', fullPage: true, timeout: 8_000 });
+  // A page within its window is taken as it is, touch and all.
+  const fine = at.touch > 0 && !(await page.evaluate(() => matchMedia('(pointer: coarse)').matches).catch(() => true));
+  if (fine) await retouch(page, at.touch);
+  return { scroll: { x: at.x, y: at.y }, fine };
+}
+
 /**
  * What changes on a screen by itself (a clock, a date, an avatar): the
  * boxes of the config's `changes.mask` selectors, at the photo's pixels (the
@@ -310,11 +369,10 @@ export async function photo(f) {
       fs.mkdirSync(FRAMES_DIR, { recursive: true });
       const file = newPhotoFile(f.actor);
       const t = Date.now();
-      // Where the person was looking, before the picture of the whole page.
-      const scroll = await quietly(f.page, () => f.page.evaluate(() => ({ x: scrollX, y: scrollY }))).catch(() => ({ x: 0, y: 0 }));
       // Chromium takes a full page beyond the viewport without resizing it,
-      // so the page under test never sees its window change.
-      await quietly(f.page, () => f.page.screenshot({ path: file, type: 'jpeg', quality: 60, scale: 'css', fullPage: true, timeout: 8_000 }));
+      // so the page under test never sees its window change (its touch
+      // screen aside: wholePhoto).
+      const { scroll, fine } = await quietly(f.page, () => wholePhoto(f.page, file));
       const masks = await masksOf(f.page, true);
       // The same screen's accessibility, as boxes on this photo.
       const findings = A11Y ? await quietly(f.page, () => a11yFindings(f.page, scroll, toldA11y)).catch(() => []) : [];
@@ -334,6 +392,8 @@ export async function photo(f) {
         outputDir: f.outputDir ? relOut(f.outputDir) : null,
         viewport: f.page.viewportSize(),
         scroll,
+        // A touch screen's page, painted as with a mouse (wholePhoto).
+        pointerFine: fine,
         marks: marks.filter((m) => !m.shot).map(plain),
         shots: shots.map((s) => ({
           file: relOut(s.file),
@@ -396,8 +456,7 @@ async function languagesOf(f) {
         told: toldLangs,
         shoot: async (lang) => {
           const file = newPhotoFile(`${f.actor}-${lang}`);
-          const scroll = await f.page.evaluate(() => ({ x: scrollX, y: scrollY }));
-          await f.page.screenshot({ path: file, type: 'jpeg', quality: 60, scale: 'css', fullPage: true, timeout: 8_000 });
+          const { scroll } = await wholePhoto(f.page, file);
           return { file, scroll };
         },
       }),
@@ -837,6 +896,9 @@ export async function register(actor, page, device = null) {
         status,
         ms: t.responseEnd >= 0 ? Math.round(t.responseEnd) : null,
         at: t.startTime > 0 ? Math.round(t.startTime) : Date.now(),
+        // Where its time went (`phasesOf`): a call slow in the browser's
+        // queue is not one slow in the server.
+        ...phasesOf(t),
       });
     }
   };
