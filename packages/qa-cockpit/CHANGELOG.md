@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.17.1 (2026-12-09)
 
 - **`replay --network`: a call that waited in the browser's queue keeps
   its wait.** The browser's network begins a call only when the page's
