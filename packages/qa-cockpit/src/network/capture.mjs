@@ -198,7 +198,10 @@ export async function watch(har, context) {
       // queue) has no start: no time of its own is known.
       const start = t.startTime > 0 ? t.startTime : null;
       const end = start !== null && t.responseEnd >= 0 ? start + t.responseEnd : Date.now();
-      if (har.finished.length < 50_000) har.finished.push({ ...id, start, end });
+      // Its wait for the server and its download, which Playwright's HAR
+      // writes from this same timing: what tells its entry (fixTimes).
+      const part = (from, to) => (from >= 0 && to >= from ? to - from : null);
+      if (har.finished.length < 50_000) har.finished.push({ ...id, start, end, wait: part(t.requestStart, t.responseStart), receive: part(t.responseStart, t.responseEnd) });
     } catch {
       // A time missing is Playwright's own, kept.
     }
@@ -221,9 +224,35 @@ export function stepRecorded(testInfo, step) {
   testOf(testInfo).steps.push(step);
 }
 
-// How far apart the HAR's start of a request and Playwright's own may be:
-// the same moment, on two roundings of one clock (a millisecond or two).
+// Two readings of one moment, a request's start, may differ by this much:
+// the HAR's (when the page asked) and Playwright's (when the browser's
+// network began it), which never comes sooner.
 const SAME_START_MS = 50;
+// The same phase, as the HAR wrote it and as the request's own timing says:
+// one number, rounded to a microsecond there.
+const SAME_PHASE_MS = 1;
+
+/**
+ * Is this record (the nth request of the entry's address, `watch`) the
+ * entry's own? When both know its phases: begun on the network no sooner
+ * than the page asked, with the very wait for the server and download that
+ * Playwright wrote from it, however long it stood in the browser's queue
+ * before (a page asking for a hundred files at once: hundreds of ms). When
+ * they do not (from the cache, or failed): begun at the same moment.
+ */
+function itsOwn(f, e, began) {
+  if (!f || f.start === null) return false;
+  const wait = e.timings?.wait;
+  const receive = e.timings?.receive;
+  if (Number.isFinite(f.wait) && wait >= 0) {
+    return (
+      f.start >= began - SAME_START_MS &&
+      Math.abs(f.wait - wait) <= SAME_PHASE_MS &&
+      (!Number.isFinite(f.receive) || !(receive >= 0) || Math.abs(f.receive - receive) <= SAME_PHASE_MS)
+    );
+  }
+  return Math.abs(f.start - began) <= SAME_START_MS;
+}
 
 /**
  * Each entry's time to its last byte, and the wait for a connection in
@@ -231,14 +260,14 @@ const SAME_START_MS = 50;
  * and counts its time from when it left the queue: the queue is lost.
  *
  * An entry takes the time of its own request only (`watch`: the nth of its
- * address), when the context made as many of that address as the HAR has
- * and both say it began at the same moment. Any other, and one with no
- * start (failed before it left), keeps Playwright's time, and
- * `_qaQueueUnknown` says its queue is not in it: a time borrowed from
- * another request of the same address could be seconds off either way.
+ * address, `itsOwn`), when the context made as many of that address as the
+ * HAR has. Any other, and one with no start (failed before it left), keeps
+ * Playwright's time, and `_qaQueueUnknown` says its queue is not in it: a
+ * time borrowed from another request of the same address could be seconds
+ * off either way.
  */
 function fixTimes(har, finished, made = new Map()) {
-  /** @type {Map<string, Map<number, { start: number | null, end: number }>>} */
+  /** @type {Map<string, Map<number, { start: number | null, end: number, wait?: number | null, receive?: number | null }>>} */
   const byKey = new Map();
   for (const f of finished) {
     if (!Number.isInteger(f.n)) continue;
@@ -263,7 +292,7 @@ function fixTimes(har, finished, made = new Map()) {
     if (e._resourceType === 'eventsource') continue;
     const f = inHar.get(key) === made.get(key) ? byKey.get(key)?.get(n) : null;
     const began = Date.parse(e.startedDateTime);
-    if (!f || f.start === null || !(Math.abs(f.start - began) <= SAME_START_MS)) {
+    if (!itsOwn(f, e, began)) {
       e._qaQueueUnknown = true;
       continue;
     }

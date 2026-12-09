@@ -1,5 +1,28 @@
 # Changelog
 
+## Unreleased
+
+- **`replay --network`: a call that waited in the browser's queue keeps
+  its wait.** The browser's network begins a call only when the page's
+  queue lets it. When a page asks for a hundred files at once, as a built
+  front does on opening, that can be hundreds of ms after the page asked.
+  The start Playwright gives a call was taken as its start, so those calls
+  did not seem to begin when their HAR entry did. They kept Playwright's
+  time without their queue: 8% of one project's run, and the slowest ones.
+  A call is now told by its order among those of its address and by its
+  wait for the server and its download, which its HAR entry has from the
+  same request. It must begin on the network no sooner than the page asked.
+  A call with no such parts to tell it by, such as one from the cache,
+  still needs the same start.
+- **The inspector leaves the photos where the hand left them.** With the
+  inspector open, the filmstrip and the list of steps glided back to the
+  photo on screen whenever the inspector drew itself again. That happens
+  with each photo of a run going on, and with each piece of news from the
+  cockpit. So a person looking through the other photos lost their place.
+  Once they scroll either one by hand, it stays where they left it. It
+  follows the photo again when they pick one (a click, the arrows, play,
+  live), or when the inspector is opened again.
+
 ## 0.17.0 (2026-12-07)
 
 - **A phone keeps its touch screen after a step's photo.** On a touch

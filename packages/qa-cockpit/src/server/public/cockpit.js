@@ -1716,7 +1716,7 @@ function insFrames() {
 
 function openInspector(actor) {
   const list = S.frames.filter((f) => f.actor === actor);
-  S.ins = { actor, idx: Math.max(0, list.length - 1), live: isRunning(), fresh: 0, timer: null, zoom: false, placing: false, postitAt: null };
+  S.ins = { actor, idx: Math.max(0, list.length - 1), live: isRunning(), fresh: 0, timer: null, zoom: false, placing: false, postitAt: null, held: {} };
   // The notes of earlier runs, as they are now: a run that was going when
   // it was opened had no photos for them yet.
   void loadCarried();
@@ -1795,11 +1795,36 @@ function setLive(on) {
   }
 }
 
+// The strip or the list of steps, scrolled by hand while the inspector is
+// open: the person is looking through the other photos. It stays where they
+// left it while the inspector draws itself again (a photo arriving, a run's
+// news), instead of gliding back to the photo on screen. It follows the
+// photo again once they pick one (insGo, ▶, live), or open the inspector
+// again.
+function letGo() {
+  if (S.ins) S.ins.held = {};
+}
+for (const [id, box] of [
+  ['insStrip', 'strip'],
+  ['insSteps', 'steps'],
+]) {
+  const hold = () => {
+    if (S.ins) S.ins.held[box] = true;
+  };
+  $(id).addEventListener('wheel', hold, { passive: true });
+  $(id).addEventListener('touchmove', hold, { passive: true });
+  // Its scrollbar, taken by the hand: a press on the box, not on a photo in it.
+  $(id).addEventListener('pointerdown', (e) => {
+    if (e.target === e.currentTarget) hold();
+  });
+}
+
 // A frame picked by hand (the strip, the list, the arrows) is where the
 // person wants to stay: the playing stops there.
 function insGo(idx) {
   const n = insFrames().length;
   if (!n || !S.ins) return;
+  letGo();
   stopPlay();
   if (S.ins.live) setLive(false);
   S.ins.idx = Math.max(0, Math.min(n - 1, idx));
@@ -1904,7 +1929,7 @@ function renderInspector(first = false) {
     html += `<button class="action end${x === shown ? ' sel' : ''}" data-i="${i}"><span class="n ${st}">${icon(ic, 'sm')}</span><span class="sx">${esc(t('ins.step_end'))}</span>${marks}${pinBadge(pinsOf(x))}${oldBadge(oldOf(x))}<span class="at">${esc(end)}</span></button>`;
   });
   $('insSteps').innerHTML = html || `<p class="muted" style="margin:12px">${esc(t('ins.no_photos_long'))}</p>`;
-  $('insSteps').querySelector('.action.sel, .step.sel')?.scrollIntoView({ block: 'nearest' });
+  if (!ins.held.steps) $('insSteps').querySelector('.action.sel, .step.sel')?.scrollIntoView({ block: 'nearest' });
 
   // Stage: the whole page, its seen part framed, the step's marks on it.
   const img = $('insImg');
@@ -2002,7 +2027,7 @@ function renderInspector(first = false) {
     })
     .join('');
   const selThumb = $('insStrip').querySelector('.thumb.sel') ?? $('insStrip').lastElementChild;
-  selThumb?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  if (!ins.held.strip) selThumb?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 
   // Transport
   const n = list.length;
@@ -3351,6 +3376,7 @@ function togglePlay() {
   }
   const n = insFrames().length;
   if (n < 2) return;
+  letGo();
   if (ins.live) setLive(false);
   if (ins.idx >= n - 1) ins.idx = 0;
   ins.timer = setInterval(() => {
@@ -3367,6 +3393,7 @@ function togglePlay() {
 
 function goLiveOrEnd() {
   if (!S.ins) return;
+  letGo();
   stopPlay();
   if (isRunning()) setLive(true);
   else S.ins.idx = Math.max(0, insFrames().length - 1);

@@ -496,13 +496,15 @@ instrument the app, or write a test of your own for it.
    left still deserves a look in the code before you call it the app's.
    For a measure, the network of the built front, served at the same
    address («A page that loads slowly», under the videos), is the one.
-   A call's time runs from when the page asked for it, so it includes its
-   wait in the browser's queue for a free connection (`timings.blocked` in
-   its HAR): calls sent at once wait for each other, which fewer calls at
-   once mend, not a faster server. The run report of a cockpit's run says
-   it per request too: `queued`, `connect`, `server` (sent to first byte),
-   `download`. A call the report says keeps Playwright's own time could
-   not be told apart from another of its address: its queue is not in it.
+   A call's time in its HAR runs from when the page asked for it, so it
+   includes its wait in the browser's queue (`timings.blocked`). Calls
+   sent at once wait for each other: fewer calls at once mend that, not a
+   faster server. The run report of a cockpit's run splits each request
+   too: `queued`, `connect`, `server` (sent to first byte) and `download`.
+   It counts them from when the browser's network began the call, so in a
+   burst the HAR's time is longer by what the call waited before that. A
+   call the report says keeps Playwright's own time could not be told apart
+   from another of its address: its queue is not in it.
 4. **What you deliver is a report, not a refactor.** The findings ranked by
    what they cost the person who waits and what fixing them costs, the cheap
    ones first: two calls that can go together, a call made twice, a list that
