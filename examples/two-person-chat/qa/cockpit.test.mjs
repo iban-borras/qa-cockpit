@@ -106,11 +106,13 @@ test('a chat followed by the cockpit, reviewed and played again', async (t) => {
   assert.ok((await logBar()) <= 900, `the folded log's bar ends at ${await logBar()}`);
   await page.locator('#logToggle').click();
   // A narrow screen: one card to a row, as wide as the table, however tall
-  // the window (with room enough, the cards' fit to its height once made it
-  // narrower on Linux's fonts).
+  // the window. The cards are fitted again on the window's resize, which
+  // comes a frame after the new size: measured at once, they were still the
+  // wide window's (on Windows wide enough to pass, on Linux not).
+  const asWide = async () => (await card.boundingBox()).width > (await table.boundingBox()).width * 0.95;
   for (const height of [880, 1600]) {
     await page.setViewportSize({ width: 440, height });
-    assert.ok((await card.boundingBox()).width > (await table.boundingBox()).width * 0.95, `440×${height}`);
+    await until(asWide);
   }
   await page.setViewportSize({ width: 1440, height: 900 });
   await card.getByText('Inspect', { exact: true }).click();
