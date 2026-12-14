@@ -1,6 +1,6 @@
 {
   "name": "qa-cockpit",
-  "version": "0.18.0",
+  "version": "0.19.0",
   "description": "Test what happens between users with Playwright. Follow every screen, reproduce timing bugs and review multi-user workflows with your team or a coding agent.",
   "license": "MIT",
   "repository": {

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.19.0 (2026-12-14)
 
 - **One lock per stack, whichever checkout drives it.** Each project's
   lock lived in its own `<out>`. Two checkouts of one project, such as git
