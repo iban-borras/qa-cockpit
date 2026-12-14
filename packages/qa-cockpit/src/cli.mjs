@@ -693,7 +693,8 @@ export async function runCli(rawConfig, argv) {
    * reaches). A suite that cannot play (no recording, a stale one, no
    * setup) is passed over, and said. A stale one also ends the group with
    * exit 2 when nothing was red: the rest of the group still says what it
-   * found, and an unattended run is never green with a suite unchecked.
+   * found, and an unattended run cannot end green if any suite in the
+   * group has a stale recording.
    */
   async function replayGroup(tag, args) {
     const { readTags } = await import('./tags.mjs');

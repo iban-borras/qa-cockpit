@@ -689,9 +689,11 @@ stops the rest**: look at it, fix what broke, play the group again;
 `--keep-going` plays every one, to see how far a problem reaches. A suite
 that cannot play (no recording, a stale one, no setup) is passed over,
 and said. A stale one also ends the group with exit 2 when no suite was
-red, so an unattended run is never green with a suite unchecked: review
-that suite on its own (`replay <suite> --allow-stale`), never by adding the
-flag to the group. The end lists each suite green, red, passed over or not played, and
+red: an unattended run cannot end green if any suite in the group has a
+stale recording. Review that suite on its own (`replay <suite>
+--allow-stale`), never by adding the flag to the group. A suite with no
+recording or no setup is passed over without changing the exit code. The
+end lists each suite green, red, passed over or not played, and
 the cockpit shows it under each of the group's runs. In the cockpit, the
 suite picker shows a tag's suites and plays its group, «Stop at the first
 failure» on unless taken off; the suite's panel puts tags on and takes them

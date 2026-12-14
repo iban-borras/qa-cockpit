@@ -146,8 +146,9 @@ unattended runs. Update existing copies of `qa/SKILL.md` from the
   after another, each from fresh data, and stops at the first that fails
   (`--keep-going` plays every one). A suite that cannot play (no
   recording, a stale one, no setup) is passed over and named; a stale one
-  also ends the group with exit 2, so an unattended run is never green
-  with a suite unchecked. An agent can propose and write a tag
+  also ends the group with exit 2: an unattended run cannot end green
+  if any suite in the group has a stale recording. An agent can propose
+  and write a tag
   strategy for all your suites; the cockpit plays a tag from its suite
   picker.
 - **Agent-first setup.** `init` writes a skill (`SKILL.md`) that tells any

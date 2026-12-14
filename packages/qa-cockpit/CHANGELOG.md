@@ -17,9 +17,10 @@
 - **A group passes over a stale recording and says so.** `replay --tag`
   plays the rest of its suites, names the stale one, and ends with exit 2
   when no suite was red. The group's other suites still report what they
-  found, and an unattended run is never green with a suite unchecked.
-  When some suites were passed over, the cockpit's group strip names them
-  instead of saying every suite was green.
+  found, and an unattended run cannot end green if any suite in the
+  group has a stale recording. When some suites were passed over, the
+  cockpit's group strip names them instead of saying every suite was
+  green.
 - **A local npm link no longer asks for a reinstall.** A package linked
   from a local folder may carry a newer version than the lockfile says,
   and the check of the dependencies asked for `npm ci` after every version
