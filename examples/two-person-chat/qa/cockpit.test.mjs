@@ -109,9 +109,15 @@ test('a chat followed by the cockpit, reviewed and played again', async (t) => {
   const original = fs.readFileSync(doc, 'utf8');
   fs.writeFileSync(doc, original.replace('## Runs', '### T4 · New requirement\n\n## Runs'));
   assert.equal((await action('full')).code, 'stale');
-  assert.equal((await action('group')).code, 'stale');
   assert.equal((await action('stamp')).code, 'stale');
   assert.equal((await state()).task, null);
+  // A group plays what it can, names the stale suite and does not end green.
+  const played = await run(process.execPath, [bin, 'replay', '--tag', 'smoke'], { cwd, env, windowsHide: true }).then(() => null, (e) => e);
+  assert.equal(played?.code, 2, played?.stderr);
+  assert.match(played.stdout, /chat\s+passed over: its recording is stale/);
+  assert.match(played.stdout, /two-languages\s+green/);
+  assert.match(played.stdout, /Not checked: chat/);
+  assert.match(await cli('reset'), /./);
   assert.match(await cli('setup', 'chat'), /2 passed/);
   fs.appendFileSync(path.join(root, 'app/public/style.css'), '\n#messages { background: gold }\n');
   assert.match(await cli('replay', 'chat', '--allow-stale', '--changes', first.id), /recording has not: T4/);

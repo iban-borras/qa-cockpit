@@ -14,6 +14,11 @@ QA Cockpit runs multi-user Playwright tests and shows every person's
 screen on one timeline. Follow a click across browsers, slow down one
 participant and pin a note to the step where the experience breaks.
 
+It is made to work with a coding agent. The agent writes and replays the
+suites, following the skill QA Cockpit installs. You watch the screens
+and pin notes where something is wrong, and the agent fixes what they
+point at.
+
 ![Two runs of the chat. With a slow connection Bob misses Alice's message until the app opens its live stream before loading history.](https://raw.githubusercontent.com/iban-borras/qa-cockpit/main/docs/images/lost-message.gif)
 
 This happened in the [example chat](https://github.com/iban-borras/qa-cockpit/tree/main/examples/two-person-chat).
@@ -139,9 +144,10 @@ unattended runs. Update existing copies of `qa/SKILL.md` from the
 - **Groups of suites.** Tags in `suites/tags.json` group suites (`smoke`,
   one piece of the app, `release`); `replay --tag smoke` plays them one
   after another, each from fresh data, and stops at the first that fails
-  (`--keep-going` plays every one). A stale recording stops the group
-  before the first reset. Review it separately. Suites with no setup or
-  recording are listed as skipped. An agent can propose and write a tag
+  (`--keep-going` plays every one). A suite that cannot play (no
+  recording, a stale one, no setup) is passed over and named; a stale one
+  also ends the group with exit 2, so an unattended run is never green
+  with a suite unchecked. An agent can propose and write a tag
   strategy for all your suites; the cockpit plays a tag from its suite
   picker.
 - **Agent-first setup.** `init` writes a skill (`SKILL.md`) that tells any

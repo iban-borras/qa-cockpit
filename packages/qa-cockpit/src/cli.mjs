@@ -690,7 +690,10 @@ export async function runCli(rawConfig, argv) {
    * (QA_LOCK), so each has its own run in the cockpit, its looks' summary
    * and its comparison, as it would alone. The first suite that fails stops
    * the rest, to look at what broke, unless --keep-going (how far a problem
-   * reaches). A stale recording stops the group before its first reset.
+   * reaches). A suite that cannot play (no recording, a stale one, no
+   * setup) is passed over, and said. A stale one also ends the group with
+   * exit 2 when nothing was red: the rest of the group still says what it
+   * found, and an unattended run is never green with a suite unchecked.
    */
   async function replayGroup(tag, args) {
     const { readTags } = await import('./tags.mjs');
@@ -704,16 +707,18 @@ export async function runCli(rawConfig, argv) {
     const { tags, problems } = readTags(config, new Set(all.keys()));
     const group = tags.find((x) => x.name === tag);
     if (!group) fail(`No tag «${tag}»${problems.length ? ` (${problems[0]})` : ''}: ${CLI} tags lists them.`);
-    const stale = group.suites.find((name) => all.get(name)?.status === 'stale');
-    if (stale) return refuseStale(stale, `its recording in «${tag}» is stale`);
     const plan = group.suites.map((name) => {
       const s = all.get(name);
-      const why = !s ? 'missing' : !s.recorded ? 'unrecorded' : !s.setup ? 'nosetup' : null;
+      const why = !s ? 'missing' : !s.recorded ? 'unrecorded' : s.status === 'stale' ? 'stale' : !s.setup ? 'nosetup' : null;
       return { suite: name, why };
     });
-    const said = { missing: 'no such suite', unrecorded: 'not recorded', nosetup: 'no setup' };
+    const said = { missing: 'no such suite', unrecorded: 'not recorded', stale: 'its recording is stale', nosetup: 'no setup' };
     const playing = plan.filter((p) => !p.why);
-    if (!playing.length) fail(`No suite of «${tag}» can play: ${plan.map((p) => `${p.suite} (${said[p.why]})`).join(', ') || 'it has none'}.`);
+    const stale = plan.filter((p) => p.why === 'stale').map((p) => p.suite);
+    if (!playing.length) {
+      if (stale.length) return refuseStale(stale[0], `no suite of «${tag}» can play (${plan.map((p) => `${p.suite}: ${said[p.why]}`).join(', ')})`);
+      fail(`No suite of «${tag}» can play: ${plan.map((p) => `${p.suite} (${said[p.why]})`).join(', ') || 'it has none'}.`);
+    }
     // In the container, what would stop every suite is said once, first.
     if (IN_DOCKER) {
       try {
@@ -764,10 +769,16 @@ export async function runCli(rawConfig, argv) {
       console.log(`  ${r.suite.padEnd(Math.max(...results.map((x) => x.suite.length)))}  ${what}`);
     }
     if (stopped) console.log(`Stopped at «${stopped}», the first that failed: look at it, and play the group again once it is fixed (--keep-going plays every one).`);
+    if (stale.length) {
+      console.log(
+        `Not checked: ${stale.join(', ')}, whose recording is stale (the suite's document changed after its last stamp). Review ${stale.length === 1 ? 'it' : 'each'} on its own with \`${CLI} replay <suite> --allow-stale\`, then record what is missing and stamp it.`,
+      );
+    }
     fs.mkdirSync(path.join(P.out, 'groups'), { recursive: true });
     fs.writeFileSync(path.join(P.out, 'groups', `${id}.json`), `${JSON.stringify({ tag, id, startedAt, endedAt: new Date().toISOString(), keepGoing, stopped, results }, null, 2)}\n`);
     await toCockpit('group/end', { status: previous, found: { tag, keepGoing, stopped, results } });
     if (failed.length) process.exitCode = 1;
+    else if (stale.length) process.exitCode = 2;
   }
 
   /** «T1/3 · Bob: sees it arrive», as the summaries name a step. */
@@ -911,7 +922,7 @@ export async function runCli(rawConfig, argv) {
       console.log(`  That round again, the same start and the same slowness: ${CLI} replay ${suite} --chaos-seed ${first.seed}`);
     }
     if (found.always.length) {
-      console.log('  Steps that failed in every round that reached them:');
+      console.log('  Steps that failed in every round that reached them (look first at the app, the recording, or a slowness it cannot take):');
       for (const x of found.always) console.log(`  ${stepName(x.test, x.step)}${x.failed[0].error ? `\n       ${x.failed[0].error}` : ''}`);
     }
     for (const r of found.outside) {
@@ -2149,7 +2160,8 @@ export async function runCli(rawConfig, argv) {
                    last action made (config photos.settle)
   replay --tag <tag>   the tag's suites (tags.json) one after another, each as a full run (reset,
                    setup, replay) with the looks asked for; the first that fails stops the rest
-                   (--keep-going: every one). A stale recording stops the group before reset (exit 2).
+                   (--keep-going: every one). A stale recording is passed over, and named; the group
+                   then ends with exit 2 unless a suite was red.
   changes [run]    a run compared with an earlier green one (--against <run>, --json)
   languages check [person]   that change of language, tried on one screen and back
   network [run]    what a replay --network found, step by step: calls one after another,

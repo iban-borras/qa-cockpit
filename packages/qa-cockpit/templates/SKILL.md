@@ -686,10 +686,12 @@ npx qa-cockpit replay --tag smoke --keep-going --changes   # every one, compared
 cockpit (the page goes with it), with any look asked for (`--changes`,
 `--a11y`, `--languages`...; not `--chaos`). **The first suite that fails
 stops the rest**: look at it, fix what broke, play the group again;
-`--keep-going` plays every one, to see how far a problem reaches. A stale
-recording stops the group before its first reset (exit 2). Review that
-suite separately. A suite without a setup or recording is passed over.
-The end lists each suite green, red, passed over or not played, and
+`--keep-going` plays every one, to see how far a problem reaches. A suite
+that cannot play (no recording, a stale one, no setup) is passed over,
+and said. A stale one also ends the group with exit 2 when no suite was
+red, so an unattended run is never green with a suite unchecked: review
+that suite on its own (`replay <suite> --allow-stale`), never by adding the
+flag to the group. The end lists each suite green, red, passed over or not played, and
 the cockpit shows it under each of the group's runs. In the cockpit, the
 suite picker shows a tag's suites and plays its group, «Stop at the first
 failure» on unless taken off; the suite's panel puts tags on and takes them
@@ -756,11 +758,13 @@ On this machine everybody is fast and the steps come in one order; on a
 slow phone they may come in another, and the app may not expect it (a
 message lost between loading the history and opening the live stream, a
 list redrawn from an answer older than what was pushed). **A step that
-passes in some rounds and fails in others may indicate a race.** The terminal lists
-each, with the rounds it failed in, how each person was slowed there and the
-error. The cockpit shows each round as a run of its own, with its seed.
-Check event order, timeouts, shared data and flaky assertions before naming
-a cause. Report a step that always fails separately. With the
+passes in some rounds and fails in others may indicate a race.** The
+terminal lists each, with the rounds it failed in, how each person was
+slowed there and the error. The cockpit shows each round as a run of its
+own, with its seed. Check event order, timeouts, shared data and flaky
+assertions before naming a cause. Report a step that fails in every round
+that reaches it apart: look first at the app, the recording, or a slowness
+it cannot take. With the
 cockpit, each round is also compared with round 0 (as `--changes` does): a
 round that passed and still changed (a message twice, a call more, an
 error in the console) is a near miss, said apart and marked in orange.

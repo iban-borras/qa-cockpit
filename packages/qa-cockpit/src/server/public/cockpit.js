@@ -656,11 +656,6 @@ function renderPickerTags() {
   $('groupPlay').disabled = Boolean(S.state?.task) || Boolean(busyElsewhere()) || !S.state?.stack?.up || !playable;
   const skipped = tag.suites.length - playable;
   $('groupPlay').dataset.tip = skipped ? `${t('group.play_tip')} ${tn('group.skip_tip', skipped)}` : t('group.play_tip');
-  const stale = tag.suites.find((name) => suiteOf(name)?.status === 'stale');
-  if (stale) {
-    $('groupPlay').disabled = true;
-    $('groupPlay').dataset.tip = t('err.stale', { suite: stale });
-  }
 }
 
 function renderPicker() {
@@ -2212,7 +2207,7 @@ function runReport(notesMd = '') {
       lines.push('');
     }
     if (races.always.length) {
-      lines.push('Steps that failed in every round that reached them:', '');
+      lines.push('Steps that failed in every round that reached them (look first at the app, the recording, or a slowness it cannot take):', '');
       for (const x of races.always) lines.push(`- ${stepMd(x)}${x.failed[0].error ? `: ${x.failed[0].error}` : ''}`);
       lines.push('');
     }

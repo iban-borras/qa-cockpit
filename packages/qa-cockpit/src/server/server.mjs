@@ -1709,14 +1709,13 @@ async function onAction(body) {
   } else if (action === 'group') {
     // A tag's suites, one after another (cli.mjs, replayGroup), the first
     // that fails stopping the rest unless asked to keep going; the run
-    // opened here is the first that can play's.
+    // opened here is the first that can play's. A stale recording is passed
+    // over and named, as one with no setup is (replayGroup).
     const { tags } = readTags(CFG, new Set(known.map((x) => x.name)));
     const tag = tags.find((x) => x.name === body.tag);
     if (!tag) throw new Refusal('no_tag', { tag: String(body.tag ?? '') });
     const members = tag.suites.map((n) => known.find((x) => x.name === n));
-    const stale = members.find((s) => s?.status === 'stale');
-    if (stale) throw new Refusal('stale', { suite: stale.name });
-    const first = members.find((s) => s?.recorded && s.setup);
+    const first = members.find((s) => s?.recorded && s.setup && s.status !== 'stale');
     if (!first) throw new Refusal('group_none', { tag: tag.name });
     const looks = replayArgs(first.name).slice(2).filter((a, i, all) => !a.startsWith('--chaos') && !all[i - 1]?.startsWith('--chaos'));
     started = startTask({ kind: 'full', suite: first.name, docker: Boolean(docker) }, [['replay', '--tag', tag.name, ...(body.keepGoing ? ['--keep-going'] : []), ...looks]]);

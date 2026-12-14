@@ -10,7 +10,7 @@ import { coverage, decide, listSuites, recordPass, stampRecording } from '../src
 
 const bin = fileURLToPath(new URL('../bin/qa-cockpit.mjs', import.meta.url));
 
-test('a changed suite stops direct, filtered, seeded and grouped replays before touching the stack', (t) => {
+test('a changed suite stops direct, filtered and seeded replays before touching the stack, and a group plays only what it can', (t) => {
   const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'qa-replay-'));
   t.after(() => fs.rmSync(cwd, { recursive: true, force: true }));
   const write = (file, text) => fs.writeFileSync(path.join(cwd, file), text);
@@ -41,6 +41,13 @@ test('a changed suite stops direct, filtered, seeded and grouped replays before 
     assert.doesNotMatch(r.stderr, /stack reached/);
   }
   assert.notEqual(cli('--tag', 'smoke', '--allow-stale').status, 0);
+  // With a suite that can play, the group goes on to it instead of refusing.
+  write('suites/other.md', '# Other\n\n### T1 · Other\n');
+  write('setups/other.setup.mjs', '');
+  write('recordings/other.spec.mjs', "test('T1 · Other', () => {});\n");
+  stampRecording(config, 'other');
+  write('suites/tags.json', JSON.stringify({ smoke: { suites: ['chat'] }, mixed: { suites: ['chat', 'other'] } }));
+  assert.match(cli('--tag', 'mixed').stderr, /stack reached/);
   assert.match(cli('chat', '--allow-stale').stderr, /stack reached/);
   assert.equal(fs.existsSync(config.paths.out), false);
   assert.equal(decide(config, 'chat').verdict, 'GENERATE');

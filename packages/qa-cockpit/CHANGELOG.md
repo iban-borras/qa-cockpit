@@ -2,27 +2,45 @@
 
 ## 0.18.0 (unreleased)
 
-- **Migration for scripts and agents.** A changed or unstamped suite now
-  stops `replay` with exit 2 before it changes the stack. A tag with a
-  stale recording stops before its first reset. To review a single
-  recording, use `replay <suite> --allow-stale`, confirm in the cockpit,
-  or pass `"allowStale":true` to its `full` or `replay` action. Check the
-  requirements before stamping. Update existing project skills accordingly.
-  The cockpit also checks the run and coverage at the time of stamping.
-- A local npm link can change version without a reinstall. The chat
-  example no longer repeats `npm ci` after a package version bump.
-- The example skips the language check on the sign-in screen after
-  logout and explains why. It used to wait four seconds for a hidden menu.
-- The table shares the available width between the people on screen.
-  A single card stays centred.
-- The cockpit names skipped suites when a group passes only in part.
-- An intermittent failure in `--chaos` indicates a possible race. The
-  terminal, cockpit and report distinguish observations from causes.
-- Node tests cover the CLI, dependency checks, locking, timing, notes
-  and HAR cleanup. CI also runs the slow phone scenario and reviews
-  both chat suites through the local cockpit in Chromium.
-- Both READMEs start with a reproducible example of a missed live
-  message. The walkthrough compares the original and fixed chat clients.
+- **A stale recording is not replayed unless someone asks to review it.
+  Scripts and agents need to change.** A suite whose document changed
+  after its last stamp, or whose recording was never stamped, now stops
+  `replay` with exit 2, before the stack is touched. A green replay of
+  such a recording had proved nothing about the tests added to the
+  document since, and a CI run could still end green. To review one
+  recording, use `replay <suite> --allow-stale`. In the cockpit, confirm
+  the dialog, or send `"allowStale":true` with its `full` or `replay`
+  action. Check every requirement before you `stamp` it, and keep the
+  flag out of unattended runs. Update your project's copy of the skill.
+  The cockpit also checks the newest run and the tests covered when a
+  person stamps a recording.
+- **A group passes over a stale recording and says so.** `replay --tag`
+  plays the rest of its suites, names the stale one, and ends with exit 2
+  when no suite was red. The group's other suites still report what they
+  found, and an unattended run is never green with a suite unchecked.
+  When some suites were passed over, the cockpit's group strip names them
+  instead of saying every suite was green.
+- **A local npm link no longer asks for a reinstall.** A package linked
+  from a local folder may carry a newer version than the lockfile says,
+  and the check of the dependencies asked for `npm ci` after every version
+  change. It now checks that the link points where the lockfile says.
+- **A step that fails only in some rounds of `--chaos` is a possible
+  race.** The terminal, the cockpit and the report say what the rounds
+  showed, not what caused it. For a step that failed in every round, they
+  say to look first at the app, the recording, or a slowness it cannot
+  take.
+- **The table gives the people on screen the room there is.** A single
+  card stays centred, at most 840 px wide.
+- **The example chat no longer waits four seconds after Bob signs out.**
+  The sign-in screen has no language menu, and its language check says
+  so instead of timing out.
+- **Tests of QA Cockpit itself.** Node tests cover the CLI, the
+  dependency check, the lock, timing, notes and HAR cleanup. CI also
+  plays the slow phone case and reviews both chat suites through a
+  cockpit in Chromium.
+- **Both READMEs start with a message lost between two people.** It can be
+  reproduced: the walkthrough plays the chat's old and fixed clients with
+  the same seed.
 
 ## 0.17.1 (2026-12-09)
 
