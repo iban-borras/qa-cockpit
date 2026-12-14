@@ -83,6 +83,10 @@ test('a chat followed by the cockpit, reviewed and played again', async (t) => {
   const frames = fs.readFileSync(path.join(out, 'cockpit', first.id, 'frames.jsonl'), 'utf8').trim().split('\n').map(JSON.parse);
   assert.ok(frames.some((f) => f.kind === 'action' && f.actor === 'alice' && f.file));
   assert.ok(frames.some((f) => f.actor === 'bob' && f.realtime?.seen));
+  // Each part of the run was said as it began (cli.mjs, tellPart): the page
+  // shows them, and what the cards wait for before the recording.
+  const runMeta = (id) => JSON.parse(fs.readFileSync(path.join(out, 'cockpit', id, 'run.json'), 'utf8'));
+  assert.deepEqual([runMeta(first.id).parts, runMeta(first.id).part], [['reset', 'setup', 'replay'], 'replay']);
 
   browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, locale: 'en-GB' });
@@ -91,7 +95,16 @@ test('a chat followed by the cockpit, reviewed and played again', async (t) => {
   await card.waitFor();
   assert.match(await page.locator('#groupStrip .verdict').innerText(), /draft/);
   const table = page.locator('#cast');
-  assert.ok((await card.boundingBox()).width > (await table.boundingBox()).width * 0.45);
+  // The cards take what the window leaves them over the log's bar, side by
+  // side, and the bar stays in the window, folded or open.
+  const logBar = async () => page.locator('#logToggle').boundingBox().then((b) => b.y + b.height);
+  const alice = page.locator('#cast [data-actor="alice"].card');
+  assert.equal((await alice.boundingBox()).y, (await card.boundingBox()).y);
+  assert.ok((await card.boundingBox()).width >= 260);
+  assert.ok((await logBar()) <= 900, `the log's bar ends at ${await logBar()}`);
+  await page.locator('#logToggle').click();
+  assert.ok((await logBar()) <= 900, `the folded log's bar ends at ${await logBar()}`);
+  await page.locator('#logToggle').click();
   await page.setViewportSize({ width: 440, height: 880 });
   assert.ok((await card.boundingBox()).width > (await table.boundingBox()).width * 0.95);
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -119,6 +132,8 @@ test('a chat followed by the cockpit, reviewed and played again', async (t) => {
   assert.match(played.stdout, /Not checked: chat/);
   assert.match(await cli('reset'), /./);
   assert.match(await cli('setup', 'chat'), /2 passed/);
+  const setupRun = runMeta((await state()).runs.find((r) => r.suite === 'chat').id);
+  assert.deepEqual([setupRun.kind, setupRun.parts, setupRun.part], ['setup', ['setup'], 'setup']);
   fs.appendFileSync(path.join(root, 'app/public/style.css'), '\n#messages { background: gold }\n');
   assert.match(await cli('replay', 'chat', '--allow-stale', '--changes', first.id), /recording has not: T4/);
   const latest = (await state()).runs.find((r) => r.suite === 'chat');

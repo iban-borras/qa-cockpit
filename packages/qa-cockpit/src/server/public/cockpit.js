@@ -180,6 +180,13 @@ function fmtDur(ms) {
 }
 // A step this long is worth a look: it is painted amber in the inspector.
 const SLOW_STEP_MS = 10_000;
+/** «6:40», a clock's minutes and seconds. */
+const clockOf = (secs) => `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
+/** «~40 s», «~9 min»: how long something usually takes, said roughly. */
+function aboutDur(ms) {
+  const s = Math.max(0, ms) / 1000;
+  return s < 90 ? `~${Math.max(5, Math.round(s / 5) * 5)} s` : `~${Math.round(s / 60)} min`;
+}
 
 // WHERE A REQUEST'S TIME WENT (worker.mjs, phasesOf): the parts worth
 // saying, a tenth of it or more, so that a call slow in the browser's queue
@@ -1379,7 +1386,9 @@ function renderStatus() {
   const pct = ph && ph.total ? Math.round((100 * ph.done) / ph.total) : r && r.status !== 'running' ? 100 : 0;
   // How many tests of how many: the file they are in says nothing to whoever
   // watches (the line above names the test).
-  $('phaseText').textContent = ph ? t('progress.phase', { done: ph.done, total: ph.total }) : t('progress.label');
+  const parts = r ? partsHtml(r) : null;
+  if (parts) $('phaseText').innerHTML = parts;
+  else $('phaseText').textContent = ph ? t('progress.phase', { done: ph.done, total: ph.total }) : t('progress.label');
   $('progressText').textContent = `${pct}%`;
   $('progressBar').style.width = `${pct}%`;
   // In the colours of a run's state, and green while it goes well: red from
@@ -1534,11 +1543,75 @@ async function deleteRun(id) {
 }
 
 function tickElapsed() {
+  tickClock();
   const r = S.run;
   if (!r) return ($('runWhen').textContent = '');
   const end = r.endedAt ? new Date(r.endedAt) : new Date();
   const secs = Math.max(0, Math.round((end - new Date(r.startedAt)) / 1000));
-  $('runWhen').textContent = `${hhmmss(r.startedAt)} · ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
+  $('runWhen').textContent = `${hhmmss(r.startedAt)} · ${clockOf(secs)}`;
+}
+
+/**
+ * The clock of the test going, beside its name: a long one (a setup that
+ * imports a whole rulebook) shows it is going, and, when earlier runs of
+ * the suite know it, how long it usually takes (server.mjs, usualOf).
+ * Amber once it takes much longer than that.
+ */
+function tickClock() {
+  const el = $('nowClock');
+  const c = S.run?.current;
+  const on = Boolean(c?.since) && isRunning();
+  el.hidden = !on;
+  if (!on) return;
+  const ms = Math.max(0, Date.now() - Date.parse(c.since));
+  const usual = Number.isFinite(c.usual) && c.usual > 0 ? c.usual : null;
+  const clock = clockOf(Math.round(ms / 1000));
+  el.textContent = usual ? `${clock} · ${t('clock.usual', { time: aboutDur(usual) })}` : clock;
+  el.classList.toggle('over', Boolean(usual) && ms > usual * 1.5 && ms - usual > 30_000);
+  el.dataset.tip = t(usual ? 'clock.tip_usual' : 'clock.tip');
+}
+
+/** The part a run is in (server.mjs, runPart). Not said yet: its first, while
+ *  it starts. A setup run from before parts were said is its setup. */
+function partOf(r) {
+  if (!r) return null;
+  if (r.part) return r.part;
+  if (r.parts?.length) return r.status === 'running' ? r.parts[0] : null;
+  return r.kind === 'setup' ? 'setup' : null;
+}
+
+/**
+ * The parts of a run from fresh data, the one going in bold with its count:
+ * «Reset → Setup 11 of 12 → Replay». Null for a run that is only a replay,
+ * which says its count alone, as it always did.
+ */
+function partsHtml(r) {
+  const now = partOf(r);
+  const parts = r.parts?.length ? r.parts : now ? [now] : [];
+  if (!(parts.length > 1 || now === 'reset' || now === 'setup')) return null;
+  const at = parts.indexOf(now);
+  const ph = r.phase;
+  return `<span class="parts">${parts
+    .map((p, i) => {
+      const cls = i < at || (r.status === 'passed' && i === at) ? 'done' : i === at ? 'now' : 'next';
+      const count = i === at && ph?.total ? ` ${t('progress.phase', { done: ph.done, total: ph.total })}` : '';
+      return `<span class="part ${cls}">${cls === 'done' ? icon('check', 'sm') : ''}${esc(t(`part.${p}`) + count)}</span>`;
+    })
+    .join('<span class="to" aria-hidden="true">→</span>')}</span>`;
+}
+
+/**
+ * Why the cards have no photo yet: the run prepares the data (a reset, the
+ * suite's setup: calls to the API, nobody on screen), and the photos come
+ * with the recording. Or it ended before it: a setup alone, or a run that
+ * stopped in its setup. Null at the recording, when an empty card is a
+ * person who has not acted yet.
+ */
+function noPhotosWhy(r, running) {
+  const part = partOf(r);
+  if (part !== 'reset' && part !== 'setup') return null;
+  if (running) return { shot: t(`card.preparing_${part}`), cap: t('card.photos_later') };
+  return r.parts?.includes('replay') ? { shot: t('card.stopped_before'), cap: t('card.nothing') } : { shot: t('card.setup_only'), cap: t('card.photos_later') };
 }
 
 // ---------------------------------------------------------------- the table
@@ -1571,7 +1644,7 @@ function renderTableHead() {
   // How much of the timeline lies behind its knob (cockpit.css).
   range.style.setProperty('--pct', `${n > 1 ? (100 * S.table.idx) / (n - 1) : 0}%`);
   const m = S.moments[S.table.idx];
-  $('tLabel').textContent = n ? `${m.test} › ${m.step}` : S.run ? t('table.empty') : '';
+  $('tLabel').textContent = n ? `${m.test} › ${m.step}` : S.run ? (noPhotosWhy(S.run, isRunning())?.shot ?? t('table.empty')) : '';
   $('tLabel').title = $('tLabel').textContent;
   // Only while a run goes: after it, the ⏭ button beside the timeline
   // already goes to the end (one door per thing).
@@ -1617,18 +1690,19 @@ function cardHtml(p, moment, running) {
         : ['', t('card.waiting')];
   const watching = running && S.state.watched?.includes(p.id);
   const name = cap(p.id);
+  const why = f ? null : noPhotosWhy(S.run, running);
   return `<article class="${cls}" data-actor="${esc(p.id)}">
     <div class="card-head">
       <div class="who"><b>${esc(p.name ?? p.id)}</b>${whoLines(p, f)}</div>
       <span class="chip ${chipCls}">${chipCls.includes('live') ? '<span class="dot"></span>' : ''}${esc(chipTxt)}</span>
     </div>
     <button class="shot" data-open="${esc(p.id)}" aria-label="${esc(t('card.inspect_aria', { name }))}">
-      ${f ? `<img src="${esc(frameUrl(f))}" alt="" loading="lazy"${f.viewport ? ` class="vp" style="${viewportStyle(f)}"` : ''}>` : `<span class="empty">${esc(t('card.no_photos'))}</span>`}
+      ${f ? `<img src="${esc(frameUrl(f))}" alt="" loading="lazy"${f.viewport ? ` class="vp" style="${viewportStyle(f)}"` : ''}>` : `<span class="empty">${esc(why?.shot ?? t('card.no_photos'))}</span>`}
       ${liveShot ? `<img class="live-shot" src="/api/live/${encodeURIComponent(p.id)}" alt="">` : ''}
       ${watching && !acting ? `<span class="chip accent live" style="position:absolute;top:8px;left:8px"><span class="dot"></span>${esc(t('card.live'))}</span>` : ''}
       <span class="nts">${pinBadge(S.notes.filter((n) => n.actor === p.id && pending(n)).length)}${oldBadge(S.carried.filter((c) => c.note.actor === p.id && pending(c.note)).length)}</span>
     </button>
-    <div class="card-cap" title="${esc(f ? `${f.test} › ${f.step}` : '')}">${f ? `<span class="faint mono">${esc(frameLabel(f))}</span> ${esc(stepText(f))}` : `<span class="faint">${esc(t('card.nothing'))}</span>`}</div>
+    <div class="card-cap" title="${esc(f ? `${f.test} › ${f.step}` : '')}">${f ? `<span class="faint mono">${esc(frameLabel(f))}</span> ${esc(stepText(f))}` : `<span class="faint">${esc(why?.cap ?? t('card.nothing'))}</span>`}</div>
     <div class="card-meta"><span>${esc(f ? pathOf(f.url) : '')}</span><span>${esc(f ? hhmmss(f.time) : '')}</span></div>
     <div class="card-actions">
       <button class="btn" data-open="${esc(p.id)}">${icon('eye', 'sm')}<span>${esc(t('card.inspect'))}</span></button>
@@ -1655,6 +1729,7 @@ function renderCast() {
   if (!list.length) {
     drawn.clear();
     box.innerHTML = `<p class="muted" style="margin:4px 2px">${esc(t('cast.empty'))}</p>`;
+    box.style.gridTemplateColumns = '';
     return;
   }
   box.querySelector('p.muted')?.remove();
@@ -1684,6 +1759,67 @@ function renderCast() {
     }
     if (box.children[i] !== el) box.insertBefore(el, box.children[i] ?? null);
   });
+  fitCast();
+}
+
+/**
+ * THE CARDS FIT THE WINDOW: as wide as the table lets them, but never so
+ * tall that the log below them leaves the window. A folded log keeps its
+ * bar in it; an open one its bar and its smallest box (fitLog then takes
+ * the box down to the window's edge). A card's photo is 16:9, so its
+ * height follows its width, and the columns are the count that gives the
+ * widest cards. When cards of CARD_MIN do not fit that way, an open log
+ * keeps only its bar in the window; when they still do not, the cards are
+ * their smallest, as many to a row as fit (one, as wide as the table, on a
+ * narrow screen), and the page scrolls.
+ */
+const CARD_MIN = 260;
+const CARD_MAX = 840;
+const LOG_MIN = 220;
+function fitCast() {
+  const box = $('cast');
+  const cards = [...box.children].filter((el) => el.classList.contains('card'));
+  if (!cards.length) return;
+  const gap = parseFloat(getComputedStyle(box).columnGap) || 12;
+  const W = box.clientWidth;
+  const n = cards.length;
+  // A card but its photo (its head, caption, place and buttons), and its
+  // photo's width but the card's.
+  const shot = (c) => c.querySelector('.shot');
+  const chrome = Math.max(...cards.map((c) => c.offsetHeight - (shot(c)?.offsetHeight ?? 0)));
+  const inset = cards[0].offsetWidth - (shot(cards[0])?.offsetWidth ?? 0);
+  const logBox = $('logBox');
+  const open = !logBox.hidden;
+  const at = box.getBoundingClientRect();
+  // Between the cards and the log: the table's padding, the log's margin.
+  const toLog = $('log').getBoundingClientRect().top - at.bottom;
+  const boxMargin = parseFloat(getComputedStyle(logBox).marginBottom) || 0;
+  // The log's bar, the same folded or open: its head and its borders.
+  const bar = $('log').querySelector('.log-head').offsetHeight + $('log').offsetHeight - $('log').clientHeight;
+  // The room left for the cards, with this much of the log under them in
+  // the window, and the body's padding under it.
+  const room = (logShown) => Math.floor(document.documentElement.clientHeight - (at.top + window.scrollY) - toLog - logShown - (parseFloat(getComputedStyle(document.body).paddingBottom) || 0));
+  const widest = (H) => {
+    let best = { c: 1, w: 0 };
+    for (let c = 1; c <= n; c++) {
+      const byWidth = (W - (c - 1) * gap) / c;
+      if (c > 1 && byWidth < CARD_MIN) break;
+      const rows = Math.ceil(n / c);
+      const byHeight = ((H - (rows - 1) * gap) / rows - chrome) * (16 / 9) + inset;
+      const w = Math.min(byWidth, byHeight, CARD_MAX);
+      // Equally wide: fewer rows.
+      if (w >= best.w) best = { c, w };
+    }
+    return best;
+  };
+  let fit = widest(room(open ? bar + LOG_MIN + boxMargin : bar));
+  if (fit.w < CARD_MIN && open) fit = widest(room(bar));
+  if (fit.w < CARD_MIN) {
+    const c = Math.max(1, Math.min(n, Math.floor((W + gap) / (CARD_MIN + gap))));
+    fit = { c, w: c === 1 ? Math.min(W, CARD_MAX) : CARD_MIN };
+  }
+  const cols = `repeat(${fit.c}, ${Math.floor(fit.w)}px)`;
+  if (box.style.gridTemplateColumns !== cols) box.style.gridTemplateColumns = cols;
 }
 
 $('cast').addEventListener('click', (e) => {
@@ -4602,13 +4738,13 @@ $('logToggle').onclick = () => {
   const open = $('logToggle').getAttribute('aria-expanded') !== 'true';
   $('logToggle').setAttribute('aria-expanded', String(open));
   $('logBox').hidden = !open;
+  fitCast();
   fitLog();
 };
 
 /** The log reaches down to the window's bottom edge when the page leaves
  *  room for it, and keeps its 220 px when it does not. Measured again when
  *  a panel above it changes height and when the window does. */
-const LOG_MIN = 220;
 function fitLog() {
   const box = $('logBox');
   if (box.hidden) return;
@@ -4620,11 +4756,19 @@ function fitLog() {
   box.style.height = `${Math.max(LOG_MIN, room)}px`;
   if (atBottom) box.scrollTop = box.scrollHeight;
 }
-window.addEventListener('resize', fitLog);
-window.visualViewport?.addEventListener('resize', fitLog);
+const fitBoth = () => {
+  fitCast();
+  fitLog();
+};
+window.addEventListener('resize', fitBoth);
+window.visualViewport?.addEventListener('resize', fitBoth);
 if (typeof ResizeObserver !== 'undefined') {
   const above = new ResizeObserver(() => fitLog());
   for (const el of document.querySelectorAll('body > header, body > section:not(#log)')) above.observe(el);
+  // What lies over the cards moves them: the panels above the table, and
+  // the table's own head. Not the table itself, which the cards size.
+  const overCards = new ResizeObserver(() => fitCast());
+  for (const el of document.querySelectorAll('body > header, body > section:not(#log):not(.table), .table > .table-head, #tableNever')) overCards.observe(el);
 }
 $('logErrors').onchange = (e) => $('logBox').classList.toggle('errors-only', e.target.checked);
 $('logDownload').onclick = () => {
@@ -4734,6 +4878,9 @@ function connect() {
   es.addEventListener('run', async (e) => {
     const r = JSON.parse(e.data);
     const isNew = !S.state.run || S.state.run.id !== r.id;
+    // The cards say what a run does before its recording (noPhotosWhy).
+    const said = (x) => (x ? `${x.id}|${partOf(x)}|${x.status}` : '');
+    const before = said(S.run);
     S.state.run = r;
     // The picker's copy of it, fresh too (a round of a search names itself
     // after it began).
@@ -4768,6 +4915,7 @@ function connect() {
     renderStatus();
     renderTableHead();
     renderSuitePanel();
+    if (said(S.run) !== before) renderCast();
     if (S.ins) renderInspector();
   });
   es.addEventListener('frame', (e) => {

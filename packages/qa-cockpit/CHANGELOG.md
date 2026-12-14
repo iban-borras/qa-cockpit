@@ -1,5 +1,32 @@
 # Changelog
 
+## Unreleased
+
+- **A run says what it does before its recording.** A run from fresh data
+  goes through a reset and the suite's setup before its recording, and
+  only the recording puts people on screen. In one project, a setup
+  imported a whole rulebook for nine minutes. All that time, the cards
+  said «No photos in this run», and nothing said why the replay had not
+  begun. The header now shows the run's parts, «Reset → Setup 11 of 12 →
+  Replay». While the data is prepared, the cards say so and say that the
+  photos come with the replay. A setup run on its own, from the cockpit or
+  from a terminal, says the same. The CLI tells the cockpit each part as
+  it begins.
+- **The test going has a clock.** Beside its name, the cockpit shows how
+  long the test has taken so far. When earlier green runs of the suite
+  know the test, it also shows how long it usually takes, «usually
+  ~9 min»: the median of its last five, with a race search's rounds left
+  out. The clock turns amber once the test takes much longer.
+- **The cards leave the log in the window.** Since 0.18.0 the cards take
+  the table's whole width. Their 16:9 photos grow tall with it, and on a
+  laptop the log fell below the window. A card's width now also depends
+  on the window's height. The cards leave room for the log's bar when the
+  log is folded, and for its bar and smallest box when it is open. If the
+  open log would make the cards too small, only its bar stays in the
+  window. The column count is the one that gives the widest cards. A card
+  never gets narrower than 260 px, so in a window too short for that, the
+  page scrolls. On a narrow screen a card is as wide as the table.
+
 ## 0.19.0 (2026-12-14)
 
 - **One lock per stack, whichever checkout drives it.** Each project's

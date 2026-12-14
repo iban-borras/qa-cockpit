@@ -237,10 +237,23 @@ select option { background: var(--panel-2); color: var(--text); }
 .status { margin-top: 12px; padding: 12px 16px; display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: center; }
 .status .now { min-width: 0; }
 .status .line1 { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted); }
-.status .line2 { margin-top: 4px; font-size: 14px; font-weight: 550; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.status .line2.err { color: var(--err); }
+.status .line2 { margin-top: 4px; display: flex; align-items: baseline; gap: 10px; min-width: 0; font-size: 14px; font-weight: 550; }
+#nowText { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#nowText.err { color: var(--err); }
+/* The clock of the test going, and how long it usually takes; amber once
+   it takes much longer. */
+.status .clock { flex: none; font-family: var(--mono); font-size: 12px; font-weight: 500; color: var(--muted); white-space: nowrap; }
+.status .clock.over { color: var(--warn); }
 .progress { display: grid; gap: 6px; }
 .progress .meta { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); font-family: var(--mono); }
+/* The parts of a run from fresh data: reset → setup → replay. */
+.progress .parts { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.progress .part { display: inline-flex; align-items: center; gap: 3px; }
+.progress .part.done { color: var(--faint); }
+.progress .part.done svg.i { color: var(--ok); }
+.progress .part.now { color: var(--text); font-weight: 600; }
+.progress .part.next { color: var(--faint); }
+.progress .parts .to { color: var(--faint); }
 .track { height: 6px; border-radius: 999px; background: var(--panel-3); overflow: hidden; }
 /* In the colours of the run's state (data-st, below), and green while it goes
    well (cockpit.js, renderStatus): red is for errors only. */
@@ -317,7 +330,7 @@ select option { background: var(--panel-2); color: var(--text); }
 .scrub input[type='range']:disabled { cursor: default; opacity: 0.45; }
 .scrub input[type='range']:focus-visible { border-radius: 999px; }
 .moment { font-size: 12.5px; color: var(--text); min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cast { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 12px; }
+.cast { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); justify-content: center; gap: 12px; }
 .cast > .card:only-child { width: min(100%, 840px); justify-self: center; }
 .card { background: var(--panel-2); border: 1px solid var(--line); border-radius: 12px; padding: 10px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; position: relative; min-width: 0; }
 .card.acting { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }

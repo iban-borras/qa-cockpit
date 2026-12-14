@@ -617,6 +617,7 @@ export async function runCli(rawConfig, argv) {
     const setup = setupOf(config, suite);
     fs.mkdirSync(P.state, { recursive: true });
     if (!setup) return 0;
+    await tellPart('setup');
     noteData(config, { state: 'setting-up', suite });
     const code = await playwright(['test', testFileArg(setup)], { exit: false });
     if (!code) noteData(config, { state: 'setup', suite });
@@ -637,6 +638,17 @@ export async function runCli(rawConfig, argv) {
    * The lines this process wrote go first, each to its own round's log.
    */
   const chaosToCockpit = (what, body) => toCockpit(`chaos/${what}`, body);
+
+  /**
+   * The part of the run that begins (server.mjs, runPart): fresh data, the
+   * suite's setup, or the recording. Before the recording nobody is on
+   * screen yet, and the page says so instead of showing empty cards.
+   * @param {'reset' | 'setup' | 'replay'} part
+   */
+  const tellPart = (part) => toCockpit('run/part', { part });
+
+  /** The parts a suite's run goes through from fresh data, as the page shows them. */
+  const partsFrom = (suite) => [config.stack.reset ? 'reset' : null, setupOf(config, suite) ? 'setup' : null, 'replay'].filter(Boolean);
 
   async function toCockpit(route, body) {
     const run = cockpitRun();
@@ -753,9 +765,10 @@ export async function runCli(rawConfig, argv) {
         continue;
       }
       console.log(`\n── ${i + 1}/${plan.length} · ${p.suite}`);
-      await toCockpit('group/next', { previous, suite: p.suite, group: { id, tag, index: i + 1, of: plan.length } });
+      const cmds = [config.stack.reset ? ['reset'] : null, ['setup', p.suite, ...(IN_DOCKER ? ['--in-docker'] : [])], ['replay', p.suite, ...looks]].filter(Boolean);
+      await toCockpit('group/next', { previous, suite: p.suite, parts: cmds.map((c) => c[0]), group: { id, tag, index: i + 1, of: plan.length } });
       let code = 0;
-      for (const cmd of [config.stack.reset ? ['reset'] : null, ['setup', p.suite, ...(IN_DOCKER ? ['--in-docker'] : [])], ['replay', p.suite, ...looks]].filter(Boolean)) {
+      for (const cmd of cmds) {
         code = await again(cmd);
         if (code) break;
       }
@@ -819,9 +832,10 @@ export async function runCli(rawConfig, argv) {
         console.log(`\n── Round ${round} of ${n}, seed ${seed}`);
         for (const id of people) console.log(`   ${id}: ${profileText(profiles[id])}`);
       }
-      await chaosToCockpit('round', { previous, chaos: { group, round, of: n, seed, people: profiles } });
+      await chaosToCockpit('round', { previous, parts: partsFrom(suite), chaos: { group, round, of: n, seed, people: profiles } });
       runsSuite(suite);
       let code = await freshStart(suite);
+      if (!code) await tellPart('replay');
       if (!code && P.sessionsSetup && !sessionsFresh(config.sessions.freshFor)) code = await playwright(['test', testFileArg(P.sessionsSetup)], { exit: false });
       if (code) {
         stopped = round;
@@ -1000,6 +1014,7 @@ export async function runCli(rawConfig, argv) {
       if (!config.stack.reset) fail(`The stack "${STACK}" has no \`reset\`.`);
       guard();
       await takeStack('reset', null, 'reset');
+      await tellPart('reset');
       noteData(config, { state: 'resetting' });
       const said = await config.stack.reset(ctx);
       await waitHealthy(config);
@@ -1017,6 +1032,7 @@ export async function runCli(rawConfig, argv) {
       if (!file) fail(`No setup for the suite "${suite}" in ${P.setups}`);
       guard();
       await takeStack('setup', suite, `setup ${suite}`);
+      await tellPart('setup');
       runsSuite(suite);
       fs.mkdirSync(P.state, { recursive: true });
       // A setup that fails leaves «setting-up» behind (playwright() exits).
@@ -1122,15 +1138,17 @@ export async function runCli(rawConfig, argv) {
         const people = playersOf(file);
         console.log(`The round of seed ${seed}, from fresh data:`);
         for (const id of people) console.log(`   ${id}: ${profileText(profileOf(seed, id))}`);
-        await chaosToCockpit('round', { previous: null, chaos: { group: null, round: 1, of: 1, seed, people: Object.fromEntries(people.map((id) => [id, profileOf(seed, id)])) } });
+        await chaosToCockpit('round', { previous: null, parts: partsFrom(suite), chaos: { group: null, round: 1, of: 1, seed, people: Object.fromEntries(people.map((id) => [id, profileOf(seed, id)])) } });
         const code = await freshStart(suite);
         if (code) process.exit(code);
+        await tellPart('replay');
         process.env.QA_CHAOS = String(seed);
       } else {
         // Said, not refused: one test run again on purpose (`-g T3`) is a
         // replay after a replay too.
         const stale = staleFor(readData(config), suite);
         if (stale) console.log(`${staleLine(stale)} The recording may fail for that: \`${CLI} reset\` and \`${CLI} setup ${suite}\` first.`);
+        await tellPart('replay');
       }
       if (!P.sessionsSetup || sessionsFresh(config.sessions.freshFor)) {
         if (P.sessionsSetup) console.log('Saved sessions are fresh; not renewing them.');

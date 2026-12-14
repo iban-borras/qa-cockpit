@@ -298,7 +298,9 @@ function newRun(suite, label) {
     status: 'running',
     closed: false,
     phase: null, // { files, total, done }
-    current: null, // { test, step, actors }
+    current: null, // { test, step, actors, since, usual }
+    part: null, // 'reset' | 'setup' | 'replay': what it does now (runPart)
+    parts: null, // the parts it goes through, in order
     tests: {}, // title -> { status, duration, errors, trace, order }
     testOrder: [],
     frames: [],
@@ -605,6 +607,9 @@ async function startTask(what, sequence) {
     run = newRun(suite, label);
     run.kind = kind;
     run.docker = docker;
+    // Its parts, when it is more than a replay: a group's suite and a
+    // search's round say their own (groupNext, chaosRound).
+    if (sequence.length > 1 || kind === 'setup') run.parts = partsOf(sequence.map((args) => args[0]));
     const looks = looksOf(sequence.find((args) => args[0] === 'replay') ?? []);
     if (looks) run.looks = looks;
     saveRun(run);
@@ -685,6 +690,7 @@ function beginExternal(body) {
     run = newRun(suite, label);
     run.kind = kind;
     run.who = who;
+    if (kind === 'setup') run.parts = ['setup'];
     const looks = looksOf(command.split(/\s+/));
     if (looks) run.looks = looks;
     saveRun(run);
@@ -1043,11 +1049,13 @@ function chaosRound(body) {
     run = newRun(suite, label);
     Object.assign(run, { kind, docker }, who ? { who } : {});
     run.chaos = chaos;
+    run.parts = partsOf(body.parts);
     saveRun(run);
     pruneRuns();
     lastLive.clear();
   } else {
     run.chaos = chaos;
+    run.parts = partsOf(body.parts);
     saveRun(run);
   }
   broadcast('run', summary(run));
@@ -1079,6 +1087,58 @@ function chaosEnd(body) {
   }
   closeRound(body.status);
   return { ok: true };
+}
+
+// ---------------------------------------------------------------- the parts of a run
+//
+// A run from fresh data goes through parts: the reset, the suite's setup,
+// then the recording. Only the recording has people on screen; before it,
+// the page says what is being done instead of showing empty cards. The CLI
+// says each part as it begins (cli.mjs, tellPart).
+const PARTS = ['reset', 'setup', 'replay'];
+function partsOf(x) {
+  const list = Array.isArray(x) ? [...new Set(x.filter((p) => PARTS.includes(p)))] : [];
+  return list.length ? list : null;
+}
+
+function runPart(body) {
+  if (!searching(body) || !PARTS.includes(body.part)) return { ok: false };
+  run.part = body.part;
+  if (!run.parts?.includes(body.part)) run.parts = [...(run.parts ?? []), body.part];
+  // What the part before counted and did is not this one's.
+  run.phase = null;
+  run.current = null;
+  saveRun(run);
+  broadcast('run', summary(run));
+  return { ok: true };
+}
+
+// How long a test of the suite usually takes, for the page's clock: the
+// median of its last five green runs. A search's rounds are left out (they
+// are slowed on purpose). Read once a run, at its first test.
+let usual = { run: null, times: new Map() };
+
+function usualOf(title) {
+  if (usual.run !== run.id) {
+    const times = new Map();
+    for (const id of listRuns()) {
+      if (id === run.id) continue;
+      try {
+        const meta = JSON.parse(fs.readFileSync(path.join(COCKPIT_DIR, id, 'run.json'), 'utf8'));
+        if (meta.suite !== run.suite || meta.chaos) continue;
+        for (const [test, x] of Object.entries(meta.tests ?? {})) {
+          if (x?.status !== 'passed' || !Number.isFinite(x.duration)) continue;
+          const list = times.get(test) ?? [];
+          if (list.length < 5) times.set(test, [...list, x.duration]);
+        }
+      } catch {
+        // A run being written, or gone: the others say it.
+      }
+    }
+    usual = { run: run.id, times };
+  }
+  const list = [...(usual.times.get(title) ?? [])].sort((a, b) => a - b);
+  return list.length ? list[Math.floor(list.length / 2)] : null;
 }
 
 // A GROUP OF SUITES (`replay --tag`, cli.mjs, replayGroup): each suite a run
@@ -1123,6 +1183,7 @@ function groupNext(body) {
     lastLive.clear();
   } else run.kind = 'full';
   run.group = group;
+  run.parts = partsOf(body.parts);
   saveRun(run);
   pruneRuns();
   task.suite = suite;
@@ -1161,14 +1222,19 @@ function onReport(e) {
     run.phase = { files: e.files, total: e.totalTests, done: 0 };
     for (const t of e.tests ?? []) if (!run.testOrder.includes(t)) run.testOrder.push(t);
   } else if (e.type === 'test:begin') {
-    run.current = { test: e.test, step: null, actors: [] };
+    // Since when, by this cockpit's clock (a container's may differ), and
+    // how long it usually takes: the page's clock of the test going.
+    run.current = { test: e.test, step: null, actors: [], since: new Date().toISOString(), usual: usualOf(e.test) };
     run.tests[e.test] = { ...(run.tests[e.test] ?? {}), status: 'running' };
   } else if (e.type === 'step:begin') {
-    run.current = { test: e.test, step: e.step, actors: e.actors };
+    const same = run.current?.test === e.test;
+    run.current = { test: e.test, step: e.step, actors: e.actors, since: same ? run.current.since : new Date().toISOString(), usual: same ? run.current.usual : usualOf(e.test) };
   } else if (e.type === 'step:end') {
-    if (e.error) run.current = { test: e.test, step: e.step, actors: e.actors, error: e.error };
+    if (e.error) run.current = { ...(run.current ?? {}), test: e.test, step: e.step, actors: e.actors, error: e.error };
   } else if (e.type === 'test:end') {
     if (run.phase) run.phase.done += 1;
+    // Its clock stops with it.
+    if (run.current?.test === e.test) run.current = { ...run.current, since: null };
     // The trace arrived just before (the reporter's queue keeps the order).
     run.tests[e.test] = { status: e.status, duration: e.duration, errors: e.errors, trace: run.tests[e.test]?.trace ?? null };
   }
@@ -1981,6 +2047,7 @@ async function handle(req, res) {
   if (req.method === 'POST' && p === '/api/chaos/round') return send(res, 200, chaosRound(await readJson(req)));
   if (req.method === 'POST' && p === '/api/chaos/end') return send(res, 200, chaosEnd(await readJson(req)));
   if (req.method === 'POST' && p === '/api/group/next') return send(res, 200, groupNext(await readJson(req)));
+  if (req.method === 'POST' && p === '/api/run/part') return send(res, 200, runPart(await readJson(req)));
   if (req.method === 'POST' && p === '/api/group/end') return send(res, 200, groupEnd(await readJson(req)));
   if (req.method === 'POST' && p === '/api/report-event') {
     onReport(await readJson(req));
