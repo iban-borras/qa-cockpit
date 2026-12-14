@@ -5,41 +5,101 @@
   </picture>
 </h1>
 
-<p align="center"><b>Vibe coding for your integration tests.<br>
-Agents write and run the multi-user tests; people watch every screen and judge.</b></p>
+<p align="center"><b>Test what happens between users.</b></p>
 
-> **QA Cockpit is built for coding agents.** Claude Code, Codex, OpenCode,
-> Gemini CLI or any agent in a terminal or an app turns a test written in
-> plain words into a complete integration test with several people at once,
-> runs it, and repairs it when the screen changes. The UX designer and the
-> developer do not write tests: they watch each person's screen, step by
-> step, and pin a note on whatever is wrong for the agent to fix.
+Alice sends a message from her laptop. Her screen shows “Hello, Bob!”
+Does Bob see it on his phone **without refreshing**?
 
-<p align="center"><a href="https://github.com/user-attachments/assets/edf507d2-3b3e-4132-b6f4-7ea7cd6d2bb8"><img src="https://raw.githubusercontent.com/iban-borras/qa-cockpit/main/docs/images/presentation-poster.webp" alt="Vibe testing for multi-user apps: the 70-second presentation of QA Cockpit. Click to watch it." width="900"></a></p>
+QA Cockpit runs multi-user Playwright tests and shows every person's
+screen on one timeline. Follow a click across browsers, slow down one
+participant and pin a note to the step where the experience breaks.
 
-**How it goes**
+![Two runs of the chat. With a slow connection Bob misses Alice's message until the app opens its live stream before loading history.](https://raw.githubusercontent.com/iban-borras/qa-cockpit/main/docs/images/lost-message.gif)
 
-1. **You describe the story** in a Markdown suite: who plays (a host, three
-   players...), on which device, and what each one must see. Anybody could
-   play it by hand.
-2. **The agent makes it real**: a Playwright recording with one browser per
-   person, replayed after every change, repaired when a screen moves. The
-   skill that `init` writes tells it how.
-3. **You watch and judge** in the cockpit: every person's screen at every
-   step and just before every click, with the requests and the errors. A
-   tack on the photo and a note, and the agent knows exactly what to change.
+This happened in the [example chat](https://github.com/iban-borras/qa-cockpit/tree/main/examples/two-person-chat).
+With Bob's responses delayed by 800 ms, Alice could send a message
+between his history request and his live subscription.
+[Reproduce the bug and the fix](https://github.com/iban-borras/qa-cockpit/blob/main/docs/lost-message.md) or
+[watch the 70-second overview](https://github.com/user-attachments/assets/edf507d2-3b3e-4132-b6f4-7ea7cd6d2bb8).
 
-<p align="center"><img src="https://raw.githubusercontent.com/iban-borras/qa-cockpit/main/docs/images/cockpit-note.webp" alt="The inspector: one person's screen at one step, the step's click numbered on it, and a note pinned where something should change" width="900"></p>
+## Try the slow phone
 
-Unit and API tests prove each piece on its own. What breaks in a
-collaborative app happens *between* people: Alice sends, Bob must see it
-arrive; a host opens a session, three players must be let in. Those are the
-tests people used to click through by hand, and the ones QA Cockpit hands
-to agents.
+With Node 20 or newer and Git, start the fixed chat and its local cockpit.
 
-<p align="center"><img src="https://raw.githubusercontent.com/iban-borras/qa-cockpit/main/docs/images/cockpit-table.webp" alt="The cockpit after a run: one card per person, each with their own screen at the same moment of the story, and a timeline over every step" width="900"></p>
+```bash
+git clone https://github.com/iban-borras/qa-cockpit.git
+cd qa-cockpit/examples/two-person-chat/qa
+npm ci
+npx --no-install playwright install chromium
+npx --no-install qa-cockpit up
+npx --no-install qa-cockpit cockpit
+```
+
+Leave the cockpit running. In a second terminal in the same `qa`
+folder, replay the message with the same delay.
+
+```bash
+npx --no-install qa-cockpit replay chat --chaos-seed 127 -g T1 --realtime
+```
+
+Expect **one passing test**. In the [cockpit](http://localhost:3160),
+inspect Bob's screen at step 3. Check when the message reached his page
+and when it appeared. Both screens use Chromium with Playwright device
+profiles. To run both suites, including the bilingual chat, use
+`npx --no-install qa-cockpit replay --tag smoke`.
+
+Stop the app with `npx --no-install qa-cockpit down` in the second
+terminal and press Ctrl+C in the first.
+
+## From a story to a regression test
+
+1. **Write what each person must see.** The [Markdown suite](https://github.com/iban-borras/qa-cockpit/blob/main/examples/two-person-chat/qa/suites/chat.md)
+   describes the people, their starting state and the expected result of
+   each step. Here, Bob's only action in step 3 is to wait.
+2. **Automate it once.** Write the [Playwright recording](https://github.com/iban-borras/qa-cockpit/blob/main/examples/two-person-chat/qa/recordings/chat.spec.mjs)
+   or ask a coding agent to follow `qa/SKILL.md`. Each person has an
+   isolated browser context. Replaying a recording locally or in CI
+   needs no model or AI service.
+3. **Review it together.** A passing assertion can still hide a slow
+   update or an awkward layout. Inspect the screen, requests and errors
+   at that step. Pin a note for a teammate or agent and check the same
+   spot on the next run.
+
+<p align="center"><img src="https://raw.githubusercontent.com/iban-borras/qa-cockpit/main/docs/images/cockpit-note.webp" alt="The inspector shows a numbered click and a note pinned to the screen at that step" width="900"></p>
+
+## Set up your own project
+
+From the repository root, scaffold a QA folder. The first command
+fetches the package if needed. Inside `qa`, use the installed version.
+
+```bash
+npx qa-cockpit init qa
+cd qa
+npm install
+npx --no-install playwright install chromium
+```
+
+Start with one workflow you already check by hand. In
+`qa/qa-cockpit.config.mjs`, define the people (`cast`), a **disposable
+test environment** (`stack`) and how to sign in (`signIn`). A full run
+can reset its data. Use test accounts. The [chat config](https://github.com/iban-borras/qa-cockpit/blob/main/examples/two-person-chat/qa/qa-cockpit.config.mjs)
+shows all three pieces.
+
+Run `npx --no-install qa-cockpit doctor` from `qa` to check the setup.
+QA Cockpit follows your lockfile for npm, pnpm, Yarn or Bun. If you use
+a coding agent, try asking it to “Follow qa/SKILL.md, configure the test
+environment and turn our first two-person workflow into a replay.”
+
+**Upgrading to 0.18.0** · If the suite changed or its recording has no
+stamp, `replay` exits with code 2 before touching the test data. Review
+one recording with `replay <suite> --allow-stale`. Check every requirement
+and update the recording before you `stamp` it. Keep the override out of
+unattended runs. Update existing copies of `qa/SKILL.md` from the
+[agent instructions](https://github.com/iban-borras/qa-cockpit/blob/main/packages/qa-cockpit/templates/SKILL.md).
 
 ## What you get
+
+<p align="center"><img src="https://raw.githubusercontent.com/iban-borras/qa-cockpit/main/docs/images/cockpit-table.webp" alt="The cockpit shows each person's screen at the selected moment in a shared timeline" width="900"></p>
 
 - **Suites in Markdown**, with a fixed cast, a setup with checks, and one
   step per person with the exact text they must see. Readable by people,
@@ -47,16 +107,10 @@ to agents.
 - **Each person on their own device**: the host at a laptop, the players on
   their phones (`device: 'iPhone 15'`, any of Playwright's profiles or a
   size of your own), every card of the cockpit saying which.
-- **Recordings** that carry the suite's hash. A changed or unstamped
-  recording stops `replay` with exit 2 before it changes the data.
-  `decide` says REPLAY, GENERATE or ENV. To review a single recording,
-  confirm in the cockpit or run `replay <suite> --allow-stale`. Only the
-  recorded tests run. Check the requirements before using `stamp`.
-  The cockpit's run button knows what the stack's
-  data is: a replay when it is as the suite's setup left it, the full run
-  (reset, setup, replay) when it is not (after another replay, a reset,
-  another suite's setup), a reset and setup for a suite played by hand.
-  The other runs are under its arrow, only those the suite can take.
+- **Recordings** carry the hash of the Markdown suite. `decide` says
+  REPLAY, GENERATE or ENV. The run button uses the state of the data to
+  choose a replay, a full run (reset, setup and replay) or preparation
+  for a manual test. Its menu lists the other available actions.
 - **The cockpit**, on `localhost` only:
   - a card per person, and a timeline over every step of the run;
   - live screens while a step runs;
@@ -101,36 +155,7 @@ to agents.
 
 <p align="center"><img src="https://raw.githubusercontent.com/iban-borras/qa-cockpit/main/docs/images/cockpit-suites.webp" alt="The suite picker: every suite with where it stands, ready to run, needing a new recording, or with no setup yet" width="900"></p>
 
-## Try it: the example
-
-A two-person chat, zero dependencies, in the repository's `examples/two-person-chat`:
-
-```bash
-cd examples/two-person-chat/qa
-npm install
-npx playwright install chromium
-npx qa-cockpit up              # starts the app
-npx qa-cockpit setup chat      # a fresh app, Alice and Bob signed in
-npx qa-cockpit replay chat     # the recording: three tests, Alice at a laptop, Bob on a phone
-npx qa-cockpit replay --tag smoke   # both suites, the chat and the chat in two languages
-npx qa-cockpit cockpit         # then press «Full run» and watch
-```
-
-## In your project
-
-```bash
-npx qa-cockpit init            # writes ./qa: config, fixtures, suites, SKILL.md...
-cd qa && npm install && npx playwright install chromium
-```
-
-npm, pnpm, yarn or bun: QA Cockpit installs with the one your lockfile
-says, and heals `node_modules` when it falls behind.
-
-Then make `qa/qa-cockpit.config.mjs` true for your app, or ask your agent:
-*«Set QA Cockpit up for this project following qa/SKILL.md»*. Run
-`npx qa-cockpit doctor` until everything says ok.
-
-The config is the whole contract between your app and the cockpit:
+## Configuration
 
 | Key | What it says |
 |---|---|
@@ -143,6 +168,7 @@ The config is the whole contract between your app and the cockpit:
 | `sessions` | how long a saved session stays fresh; who has an account; how many sign in at once (`parallel`, one by one unless the sign-in can run side by side) |
 | `helpers` | more fixtures for the recordings: a `db`, a `mail` reader... |
 | `browser` | everybody's default device, locale, time zone, reduced motion, the page «Play as» opens |
+| `photos` | how long to wait for a screen to settle before taking a photo (`settle.quietMs`, `maxMs`), which busy indicators to watch (`busy`, `aria`) and which requests to ignore (`ignore`) |
 | `suites` | the headings the documents use, if not English (`Cast`, `Runs`) |
 | `cockpit`, `cli` | the cockpit's port and language; how the project runs the CLI |
 | `commands` | commands of your own, next to the built-in ones |
@@ -224,12 +250,12 @@ are the QA copy's, on this machine. So the agent reads them as a hint,
 reports before it changes anything, and measures a change against the run
 before it (`network --against previous`).
 
-A HAR never keeps a secret: the values of cookies, tokens, passwords, API
-keys and signed URLs become `REDACTED-<id>` (one id per value, so a token
-that goes on forty calls still reads as one) before anything reaches the
-project. It is safe for an agent to read and for you to pass on. The text
-of the responses is kept only when asked (`--bodies`), cleaned the same
-way. Any HAR opens in DevTools as a waterfall (Network, Import HAR).
+QA Cockpit replaces recognised secrets in cookies, tokens, passwords,
+API keys and signed URLs with `REDACTED-<id>`. The same value keeps the
+same ID across calls. Response text is included only with `--bodies`.
+Review a HAR before sharing it. App-specific fields and response bodies
+can contain personal data. To view the waterfall, import it in DevTools
+under Network.
 
 ## Accessibility
 
@@ -315,7 +341,8 @@ sessions                          fresh saved sessions for the cast
 decide <suite>                    REPLAY | GENERATE <why> | ENV <why>
 replay <suite> [playwright args]  the recording (sessions renewed when old)
 replay <suite> --allow-stale      review a changed or unstamped recording (otherwise exit 2)
-replay <suite> --network          ... and each person's requests, as HARs without secrets (--bodies)
+replay <suite> --no-settle        take each step’s photo immediately
+replay <suite> --network          keep redacted HARs for each person (--bodies for response text)
 replay <suite> --a11y             ... and each step's screen looked at for accessibility (with the cockpit)
 replay <suite> --languages [fr,de] ... and each step's screen in the app's other languages: what does not fit
 languages check                   that change of language, tried on one screen and back
@@ -330,6 +357,7 @@ stamp <suite> | hash <suite>      the suite's hash in the recording's first line
 pass <suite> <who> <result> ...   a row in the suite's runs table
 open <person>                     a browser window signed in as that person
 mcp                               .mcp.json: one Playwright MCP server per person
+options [--off|--a11y|...]        read or change the cockpit’s shared run options
 cockpit [--port p] [--no-open]    the cockpit
 cockpit --detach | --restart      the cockpit for a person, outliving whoever asked
 notes [run] [--list] [--all]      the notes pinned on a run's photos, as Markdown
@@ -350,13 +378,23 @@ init [folder] [--claude]          a new project folder, from the templates
 
 ## Where it comes from
 
-QA Cockpit was born while building CritKeep, a web app for tabletop
-role-playing groups, which is still in development.
-We released the tool because of how useful it has turned out to be. The
-octopus in flying goggles is a cousin of CritKeep's own: one leg per person
-of the cast.
+Two developers building CritKeep, a web app for tabletop role-playing
+groups, needed to check chat and live updates across several screens.
+Repeating those checks by hand after every change became impractical.
+Replaying those interactions helped them trace problems across a complex
+API and spot UX issues on the screens themselves.
+
+The octopus in flying goggles is a cousin of CritKeep's own, with one
+leg for each person in the cast.
 
 Maintained by Iban and Guillem, and written with Claude.
+
+## Tell us about a real workflow
+
+What did you try, how long did it take to get a useful replay, and what
+did you notice on the second screen? [Share your experience](https://github.com/iban-borras/qa-cockpit/issues/new?template=workflow-feedback.md)
+without credentials, recordings or private data. An attempt that got
+stuck is useful too.
 
 ## License
 

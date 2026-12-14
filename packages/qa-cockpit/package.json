@@ -1,7 +1,7 @@
 {
   "name": "qa-cockpit",
   "version": "0.17.1",
-  "description": "Vibe coding for integration tests: coding agents write and run multi-user Playwright suites, one browser per person; people watch every screen live in a cockpit and pin notes for the agent to fix.",
+  "description": "Test what happens between users with Playwright. Follow every screen, reproduce timing bugs and review multi-user workflows with your team or a coding agent.",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -55,7 +55,7 @@
     "qa",
     "agents",
     "ai-agents",
-    "vibe-coding",
+    "real-time",
     "claude-code",
     "codex",
     "dashboard"

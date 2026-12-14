@@ -21,6 +21,8 @@
 - Node tests cover the CLI, dependency checks, locking, timing, notes
   and HAR cleanup. CI also runs the slow phone scenario and reviews
   both chat suites through the local cockpit in Chromium.
+- Both READMEs start with a reproducible example of a missed live
+  message. The walkthrough compares the original and fixed chat clients.
 
 ## 0.17.1 (2026-12-09)
 
