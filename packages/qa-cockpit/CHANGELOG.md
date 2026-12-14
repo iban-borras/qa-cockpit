@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.18.0 (unreleased)
+
+- A local npm link can change version without a reinstall. The chat
+  example no longer repeats `npm ci` after a package version bump.
+- The example skips the language check on the sign-in screen after
+  logout and explains why. It used to wait four seconds for a hidden menu.
+
 ## 0.17.1 (2026-12-09)
 
 - **`replay --network`: a call that waited in the browser's queue keeps

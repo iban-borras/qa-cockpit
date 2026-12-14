@@ -66,6 +66,9 @@ export default defineConfig({
   // then changed back to Spanish.
   languages: {
     others: ['ca', 'es'],
+    async ready({ page }) {
+      if (await page.locator('#signin').isVisible()) return 'The sign-in screen has no language menu.';
+    },
     async switchTo({ page, lang }) {
       await page.getByTestId('lang').selectOption(lang);
     },

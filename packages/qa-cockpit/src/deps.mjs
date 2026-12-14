@@ -115,8 +115,18 @@ export function depsStale(config) {
     const have = readJson(path.join(modules, '.package-lock.json'))?.packages;
     if (!want) return `unreadable ${lock}`;
     if (!have) return `node_modules has never been installed from ${lock}`;
+    // npm ci links local packages at their current version. Reinstalling
+    // cannot put an older version of the linked source back on disk.
+    const linked = new Set(Object.values(want).filter((e) => e.link).map((e) => e.resolved));
     for (const [key, entry] of Object.entries(want)) {
-      if (key === '' || entry.optional || entry.link) continue;
+      if (key === '' || entry.optional) continue;
+      if (entry.link) {
+        if (!have[key]?.link || have[key].resolved !== entry.resolved || !fs.existsSync(path.join(pm.dir, key))) {
+          return `${key} is not linked to ${entry.resolved}`;
+        }
+        continue;
+      }
+      if (linked.has(key) && have[key]) continue;
       if (have[key]?.version !== entry.version) return `${key} is missing or not ${entry.version}`;
     }
     return null;
