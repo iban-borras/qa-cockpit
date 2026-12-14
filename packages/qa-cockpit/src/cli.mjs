@@ -779,8 +779,8 @@ export async function runCli(rawConfig, argv) {
   /**
    * `replay <suite> --chaos N`: the recording played N times, each round
    * from fresh data with each person slowed as its seed says, then compared
-   * step by step. A step that passes in some rounds and fails in others is
-   * a race; the seed of a round it failed in plays that round again. Each
+   * step by step. A step that passes in some rounds and fails in others may
+   * indicate a race; the seed of a round it failed in plays that round again. Each
    * round's log, and what they found, stay in <out>/chaos/.
    */
   async function searchRaces(suite, file, pwArgs, n) {
@@ -901,7 +901,7 @@ export async function runCli(rawConfig, argv) {
         .join('; ');
     const roundOf = (n) => found.rounds.find((r) => r.round === n);
     if (found.unstable.length) {
-      console.log('  Steps that pass in some rounds and fail in others (a race: the order things came in mattered):');
+      console.log('  Unstable steps (possible races). Check event order, timeouts and test data:');
       for (const x of found.unstable) {
         console.log(`  ${stepName(x.test, x.step)}`);
         console.log(`     failed in round${x.failed.length === 1 ? '' : 's'} ${x.failed.map((f) => `${f.round} (seed ${f.seed})`).join(', ')}; passed in ${x.passed.join(', ')}`);
@@ -911,7 +911,7 @@ export async function runCli(rawConfig, argv) {
       console.log(`  That round again, the same start and the same slowness: ${CLI} replay ${suite} --chaos-seed ${first.seed}`);
     }
     if (found.always.length) {
-      console.log('  Steps that failed in every round that reached them (not a race: the app, the recording, or a slowness it cannot take):');
+      console.log('  Steps that failed in every round that reached them:');
       for (const x of found.always) console.log(`  ${stepName(x.test, x.step)}${x.failed[0].error ? `\n       ${x.failed[0].error}` : ''}`);
     }
     for (const r of found.outside) {
@@ -924,7 +924,7 @@ export async function runCli(rawConfig, argv) {
       if (r?.status !== 'passed') continue;
       console.log(`  Round ${c.round} (seed ${c.seed}) passed, and changed from round 0: ${c.steps.slice(0, 4).map((x) => stepName(x.test, x.step)).join('; ')}${c.steps.length > 4 ? '; …' : ''} (${CLI} changes ${r.run}).`);
     }
-    if (!failed.length && found.stopped === null) console.log('  No race found: every step passed in every round. More rounds look further.');
+    if (!failed.length && found.stopped === null) console.log('  Every step passed in the rounds played. More rounds look further.');
   }
 
   const ctx = { config, holdStack, clearSavedSessions, waitHealthy: () => waitHealthy(config), log: (...a) => console.log(...a) };
@@ -1074,7 +1074,7 @@ export async function runCli(rawConfig, argv) {
       if (seedFlag.on && !(Number.isInteger(seed) && seed >= 1 && seed <= 999_999_999)) fail(`--chaos-seed takes a round's seed, as a search printed it: ${CLI} replay ${suite} --chaos-seed 4711`);
       if (chaosFlag.on && seedFlag.on) fail(`--chaos-seed plays one round of a search again, by itself: ${CLI} replay ${suite} --chaos-seed ${seed}`);
       if (chaosFlag.on && !(Number.isInteger(rounds) && rounds >= 2 && rounds <= 50)) {
-        fail(`--chaos ${chaosFlag.value}: from 2 to 50 rounds. A race shows as a step that passes in one round and fails in another.`);
+        fail(`--chaos ${chaosFlag.value}: from 2 to 50 rounds. An intermittent failure may indicate a race.`);
       }
       if (chaosFlag.on && changesFlag.on) fail('--chaos compares each round with its round 0, played as it is: no --changes with it.');
       if (chaosFlag.on && (network || a11y || languages || realtime)) {
@@ -2140,7 +2140,7 @@ export async function runCli(rawConfig, argv) {
                    (sent, received, seen), with the cockpit;
                    --chaos [N]: races between people, in N rounds (3), each from fresh data
                    with each person slowed in its own way (network, pushes, CPU), drawn from
-                   the round's seed: a step that passes in some and fails in others is a race;
+                   the round's seed: intermittent failures can indicate a race;
                    --chaos-seed <n>: that round again;
                    --changes [run]: then compared with the newest green run before it, made the
                    same way (or the one named), with the cockpit: what changed on its photos,

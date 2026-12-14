@@ -296,9 +296,10 @@ plays the recording in five rounds, each from fresh data, each person
 slowed in their own way by the round's seed: every request waits longer for
 its answer, what is pushed to their page arrives later (in order), their
 page runs slower. A step that passes in some rounds and fails in others is a
-race: the terminal and the cockpit say which, in which rounds, and how each
-person was slowed there. `replay --chaos-seed <n>` plays that round again,
-with any look (`--realtime`, say). The cockpit shows each round as a run of
+possible race. Check event order, timeouts and test data. The terminal and
+the cockpit show which steps failed and how each person was slowed.
+`replay --chaos-seed <n>` plays that round again with any look, such as
+`--realtime`. The cockpit shows each round as a run of
 its own. `together` starts several people's actions at once; in a round, at
 the offsets the seed says.
 
@@ -319,7 +320,7 @@ replay <suite> --a11y             ... and each step's screen looked at for acces
 replay <suite> --languages [fr,de] ... and each step's screen in the app's other languages: what does not fit
 languages check                   that change of language, tried on one screen and back
 replay <suite> --realtime         ... and how long what one person does takes to reach another's screen
-replay <suite> --chaos [N]        races between people: N rounds (3), each person slowed by a seed
+replay <suite> --chaos [N]        possible races: N rounds (3), each person slowed by a seed
 replay <suite> --chaos-seed <n>   one of those rounds again, with any look
 replay <suite> --changes [run]    ... then compared with the last green run made the same way
 changes [run] [--against <run>]   what changed from an earlier run, step by step

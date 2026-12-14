@@ -12,7 +12,7 @@
 //   CPU       their page runs that many times slower
 //
 // and starts from fresh data, like any run. A step that passes in some
-// rounds and fails in others is a race, and the seed of a round it failed
+// rounds and fails in others may indicate a race, and the seed of a round it failed
 // in plays that round again (`--chaos-seed`). `together()` starts several
 // people's actions at once; in a round, in the order and at the offsets the
 // seed says. Nothing of this costs a run without it.
@@ -249,7 +249,7 @@ export function readRound(file) {
 
 /**
  * What the rounds found, compared step by step: the steps that passed in
- * some and failed in others (races), those that failed in every round that
+ * some and failed in others (possible races), those that failed in every round that
  * reached them, and the rounds that failed outside their steps.
  * @param {{ round: number, seed: number, status: string, run?: string | null, people: any, steps: any[], tests: any[] }[]} rounds
  */

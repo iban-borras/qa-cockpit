@@ -2166,7 +2166,7 @@ function runReport(notesMd = '') {
           'This run is a round of a search for races (--chaos): from fresh data, each person slowed as its seed',
           'says (network: each request waits that long for its answer; pushes: what is pushed to the page',
           'reaches the app that late, in order; CPU: the page that many times slower). A step that passes in',
-          'some rounds and fails in others is a race: the order things came in mattered.',
+          'some rounds and fails in others may indicate a race. Check event order, timeouts and test data.',
         ]
       : []),
     ...(S.state.reportNotes?.length ? ['', ...S.state.reportNotes.map((n) => `Note: ${n}`)] : []),
@@ -2194,9 +2194,9 @@ function runReport(notesMd = '') {
   if (races) {
     const stepMd = (x) => `${testShort(x.test)}/${x.step}`;
     lines.push(
-      '## Races across the rounds',
+      '## Results across the rounds',
       '',
-      `${races.rounds.length} round${races.rounds.length === 1 ? '' : 's'}${races.stopped ? ` of ${races.of} (the setup of round ${races.stopped} failed: the search stopped there)` : ''}, each from fresh data; this run is round ${c.round}.`,
+      `${races.rounds.length} round${races.rounds.length === 1 ? '' : 's'}${races.stopped != null ? ` of ${races.of} (stopped at round ${races.stopped})` : ''}, each from fresh data; this run is round ${c.round}.`,
       '',
       '| Round | Seed | Status | Slowed | Run |',
       '|---:|---:|---|---|---|',
@@ -2204,7 +2204,7 @@ function runReport(notesMd = '') {
       '',
     );
     if (races.unstable.length) {
-      lines.push('Steps that pass in some rounds and fail in others (races: the order things came in mattered):', '');
+      lines.push('Unstable steps (possible races). Check event order, timeouts and test data:', '');
       for (const x of races.unstable) {
         lines.push(`- ${stepMd(x)}: failed in ${x.failed.map((y) => `round ${y.round} (seed ${y.seed})`).join(', ')}; passed in ${x.passed.join(', ')}`);
         for (const y of x.failed) lines.push(`  - Seed ${y.seed}${y.error ? `: ${y.error}` : ''}. Again: ${again(y.seed)}`);
@@ -2212,7 +2212,7 @@ function runReport(notesMd = '') {
       lines.push('');
     }
     if (races.always.length) {
-      lines.push('Steps that failed in every round that reached them (not races: the app, the recording, or a slowness it cannot take):', '');
+      lines.push('Steps that failed in every round that reached them:', '');
       for (const x of races.always) lines.push(`- ${stepMd(x)}${x.failed[0].error ? `: ${x.failed[0].error}` : ''}`);
       lines.push('');
     }
@@ -2220,7 +2220,7 @@ function runReport(notesMd = '') {
       lines.push(`- Round ${o.round} (seed ${o.seed}) failed outside its steps${o.tests.length ? `: ${o.tests.map((x) => `${x.test}${x.error ? ` (${x.error})` : ''}`).join('; ')}` : ''}`);
     }
     if (races.outside.length) lines.push('');
-    if (!races.unstable.length && !races.always.length && !races.outside.length) lines.push('No race: every step passed in every round. More rounds look further.', '');
+    if (!races.unstable.length && !races.always.length && !races.outside.length && races.stopped == null) lines.push('Every step passed in the rounds played. More rounds look further.', '');
   }
 
   // A GROUP OF SUITES (`replay --tag`): which suite of it this run is, and

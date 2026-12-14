@@ -13,6 +13,10 @@
   example no longer repeats `npm ci` after a package version bump.
 - The example skips the language check on the sign-in screen after
   logout and explains why. It used to wait four seconds for a hidden menu.
+- The table shares the available width between the people on screen.
+  A single card stays centred.
+- An intermittent failure in `--chaos` indicates a possible race. The
+  terminal, cockpit and report distinguish observations from causes.
 
 ## 0.17.1 (2026-12-09)
 

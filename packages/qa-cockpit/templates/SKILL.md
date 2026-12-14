@@ -756,11 +756,11 @@ On this machine everybody is fast and the steps come in one order; on a
 slow phone they may come in another, and the app may not expect it (a
 message lost between loading the history and opening the live stream, a
 list redrawn from an answer older than what was pushed). **A step that
-passes in some rounds and fails in others is a race**: the terminal lists
+passes in some rounds and fails in others may indicate a race.** The terminal lists
 each, with the rounds it failed in, how each person was slowed there and the
-error; the cockpit shows each round as a run of its own, with its seed, and
-under the run what the rounds found. A step that fails in every round is
-not a race: the app, the recording, or a slowness it cannot take. With the
+error. The cockpit shows each round as a run of its own, with its seed.
+Check event order, timeouts, shared data and flaky assertions before naming
+a cause. Report a step that always fails separately. With the
 cockpit, each round is also compared with round 0 (as `--changes` does): a
 round that passed and still changed (a message twice, a call more, an
 error in the console) is a near miss, said apart and marked in orange.
@@ -790,7 +790,7 @@ error in the console) is a near miss, said apart and marked in orange.
    a closer one (a race that needs one person very slow shows in about one
    round in six), and more look further. A search costs N runs of the suite
    with their setups: say how long before you start a long one.
-4. **What you deliver is a report**: each race, its seed, and what you think
+4. **What you deliver is a report**: each unstable step, its seed, and what you think
    the order was. Change nothing until the person says so; a fix is proved
    by the same seed passing several times, then a new search.
 
