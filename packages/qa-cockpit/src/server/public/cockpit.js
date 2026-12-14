@@ -1836,8 +1836,8 @@ function renderCast() {
  * height follows its width, and the columns are the count that gives the
  * widest cards. When cards of CARD_MIN do not fit that way, an open log
  * keeps only its bar in the window; when they still do not, the cards are
- * their smallest, as many to a row as fit (one, as wide as the table, on a
- * narrow screen), and the page scrolls.
+ * their smallest, as many to a row as fit, and the page scrolls. On a
+ * narrow screen, one card to a row, as wide as the table.
  */
 const CARD_MIN = 260;
 const CARD_MAX = 840;
@@ -1878,11 +1878,14 @@ function fitCast() {
     }
     return best;
   };
-  let fit = widest(room(open ? bar + LOG_MIN + boxMargin : bar));
-  if (fit.w < CARD_MIN && open) fit = widest(room(bar));
-  if (fit.w < CARD_MIN) {
+  // A narrow screen, where two cards never fit side by side: one column as
+  // wide as the table, whatever the window's height (the page scrolls).
+  const narrow = W < 2 * CARD_MIN + gap;
+  let fit = narrow ? { c: 1, w: Math.min(W, CARD_MAX) } : widest(room(open ? bar + LOG_MIN + boxMargin : bar));
+  if (!narrow && fit.w < CARD_MIN && open) fit = widest(room(bar));
+  if (!narrow && fit.w < CARD_MIN) {
     const c = Math.max(1, Math.min(n, Math.floor((W + gap) / (CARD_MIN + gap))));
-    fit = { c, w: c === 1 ? Math.min(W, CARD_MAX) : CARD_MIN };
+    fit = { c, w: CARD_MIN };
   }
   const cols = `repeat(${fit.c}, ${Math.floor(fit.w)}px)`;
   if (box.style.gridTemplateColumns !== cols) box.style.gridTemplateColumns = cols;
@@ -4977,6 +4980,15 @@ if (typeof ResizeObserver !== 'undefined') {
   // the table's own head. Not the table itself, which the cards size.
   const overCards = new ResizeObserver(() => fitCast());
   for (const el of document.querySelectorAll('body > header, body > section:not(#log):not(.table), .table > .table-head, #tableNever')) overCards.observe(el);
+  // The table's width too, however it changed: only its width, which the
+  // cards do not move (their height would call this again for nothing).
+  let tableWidth = 0;
+  new ResizeObserver(([e]) => {
+    const w = Math.round(e.contentRect.width);
+    if (w === tableWidth) return;
+    tableWidth = w;
+    fitCast();
+  }).observe(document.querySelector('.table'));
 }
 $('logErrors').onchange = (e) => $('logBox').classList.toggle('errors-only', e.target.checked);
 $('logDownload').onclick = () => {

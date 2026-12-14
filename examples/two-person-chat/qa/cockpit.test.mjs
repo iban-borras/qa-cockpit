@@ -105,8 +105,13 @@ test('a chat followed by the cockpit, reviewed and played again', async (t) => {
   await page.locator('#logToggle').click();
   assert.ok((await logBar()) <= 900, `the folded log's bar ends at ${await logBar()}`);
   await page.locator('#logToggle').click();
-  await page.setViewportSize({ width: 440, height: 880 });
-  assert.ok((await card.boundingBox()).width > (await table.boundingBox()).width * 0.95);
+  // A narrow screen: one card to a row, as wide as the table, however tall
+  // the window (with room enough, the cards' fit to its height once made it
+  // narrower on Linux's fonts).
+  for (const height of [880, 1600]) {
+    await page.setViewportSize({ width: 440, height });
+    assert.ok((await card.boundingBox()).width > (await table.boundingBox()).width * 0.95, `440×${height}`);
+  }
   await page.setViewportSize({ width: 1440, height: 900 });
   await card.getByText('Inspect', { exact: true }).click();
   await page.getByText('3 · Bob: sees it arrive', { exact: true }).first().click();

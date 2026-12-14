@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- **On a narrow screen, a card is as wide as the table again.** In 0.20.0,
+  a narrow but tall window fitted its one column of cards to its height
+  too, and the cards came out narrower than the table, in its middle. A
+  screen too narrow for two cards side by side now has one to a row, as
+  wide as the table, whatever its height. The cards are also fitted again
+  whenever the table's width changes.
+
 ## 0.20.0 (2026-12-14)
 
 - **A run says what it does before its recording.** A run from fresh data
