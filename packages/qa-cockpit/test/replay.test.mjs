@@ -10,12 +10,13 @@ import { coverage, decide, listSuites, recordPass, stampRecording } from '../src
 
 const bin = fileURLToPath(new URL('../bin/qa-cockpit.mjs', import.meta.url));
 
-test('a changed suite stops direct, filtered and seeded replays before touching the stack, and a group plays only what it can', (t) => {
+test('a changed suite stops direct, filtered, seeded and full replays before touching the stack, and a group plays only what it can', (t) => {
   const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'qa-replay-'));
   t.after(() => fs.rmSync(cwd, { recursive: true, force: true }));
   const write = (file, text) => fs.writeFileSync(path.join(cwd, file), text);
   const file = path.join(cwd, 'qa-cockpit.config.mjs');
   const cli = (...args) => spawnSync(process.execPath, [bin, '--config', file, 'replay', ...args], { cwd, encoding: 'utf8' });
+  const full = (...args) => spawnSync(process.execPath, [bin, '--config', file, 'full', ...args], { cwd, encoding: 'utf8' });
   write('qa-cockpit.config.mjs', 'export default { stack: { urls() { throw Error("stack reached"); } } };');
   const config = resolveConfig({ stack: { urls() {} } }, file);
   for (const dir of ['suites', 'recordings', 'setups']) fs.mkdirSync(path.join(cwd, dir));
@@ -41,6 +42,11 @@ test('a changed suite stops direct, filtered and seeded replays before touching 
     assert.doesNotMatch(r.stderr, /stack reached/);
   }
   assert.notEqual(cli('--tag', 'smoke', '--allow-stale').status, 0);
+  // A full run is refused before its reset and its setup, not after them.
+  const refused = full('chat');
+  assert.equal(refused.status, 2, refused.stderr);
+  assert.match(refused.stderr, /--allow-stale/);
+  assert.doesNotMatch(refused.stderr, /stack reached/);
   // With a suite that can play, the group goes on to it instead of refusing.
   write('suites/other.md', '# Other\n\n### T1 · Other\n');
   write('setups/other.setup.mjs', '');
@@ -49,6 +55,7 @@ test('a changed suite stops direct, filtered and seeded replays before touching 
   write('suites/tags.json', JSON.stringify({ smoke: { suites: ['chat'] }, mixed: { suites: ['chat', 'other'] } }));
   assert.match(cli('--tag', 'mixed').stderr, /stack reached/);
   assert.match(cli('chat', '--allow-stale').stderr, /stack reached/);
+  assert.match(full('chat', '--allow-stale').stderr, /stack reached/);
   assert.equal(fs.existsSync(config.paths.out), false);
   assert.equal(decide(config, 'chat').verdict, 'GENERATE');
 });

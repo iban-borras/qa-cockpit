@@ -180,7 +180,9 @@ export async function runCli(rawConfig, argv) {
       const r = await fetch(`${COCKPIT}/api/external/begin`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ kind, suite, command: commandLine, who, pid: process.pid }),
+        // Its own <out> too: a checkout of its own (a git worktree) writes
+        // the run's photos there, and the cockpit takes them from it.
+        body: JSON.stringify({ kind, suite, command: commandLine, who, pid: process.pid, out: P.out }),
         signal: AbortSignal.timeout(1_500),
       });
       if (!r.ok) return;
@@ -1025,6 +1027,48 @@ export async function runCli(rawConfig, argv) {
 
     // The cast and the initial state of a suite, then one saved browser
     // session per person (<setups>/<suite>.setup.*).
+    // A suite from fresh data as one run, the cockpit's «Full run» from a
+    // terminal: a reset, its setup, then its recording, each this CLI again
+    // with the stack's lock handed down, as a group plays each of its
+    // suites. The cockpit shows the three parts as one run, and so knows,
+    // during the setup, that the recording comes after it.
+    async full() {
+      const suite = rest[0];
+      const usage = `Usage: ${CLI} full <suite> [--allow-stale] [--a11y] [--languages [es,fr]] [--realtime] [--changes [run]] [--network] [--no-settle] [--in-docker] [playwright args]`;
+      if (!suite || suite.startsWith('-')) fail(usage);
+      const args = rest.slice(1);
+      if (args.some((a) => a.startsWith('--chaos'))) fail(`Each round of a search for races starts from fresh data by itself: ${CLI} replay ${suite} ${args.find((a) => a.startsWith('--chaos'))} ...`);
+      const s = listSuites(config).find((x) => x.name === suite);
+      if (!s) fail(`No suite "${suite}": ${CLI} suites lists them.`);
+      if (!s.recorded) fail(`"${suite}" has no recording yet: ${CLI} decide ${suite} says what to do.`);
+      if (!s.setup) fail(`"${suite}" has no setup in ${P.setups}: write it first, or play its recording alone with ${CLI} replay ${suite}.`);
+      // Refused before the reset and the setup, not after them.
+      if (s.status === 'stale' && !args.includes('--allow-stale')) return refuseStale(suite, 'its recording is stale (the suite\'s document changed after its last stamp)');
+      if (IN_DOCKER) {
+        try {
+          (await import('./docker/runner.mjs')).dockerReady(config);
+        } catch (e) {
+          fail(e instanceof Error ? e.message : String(e));
+        }
+      }
+      guard();
+      await takeStack('full', suite, ['full', suite, ...args].join(' '));
+      // Checked here once for every part (see `handed`).
+      if (!IN_DOCKER) ensureReady();
+      process.env.QA_GUARDED = process.env.QA_LOCK;
+      if (!IN_DOCKER) process.env.QA_READY = process.env.QA_LOCK;
+      const docker = IN_DOCKER ? ['--in-docker'] : [];
+      const cmds = [config.stack.reset ? ['reset'] : null, ['setup', suite, ...docker], ['replay', suite, ...args, ...docker]].filter(Boolean);
+      await toCockpit('run/part', { parts: cmds.map((c) => c[0]) });
+      for (const cmd of cmds) {
+        const code = await again(cmd);
+        if (code) {
+          process.exitCode = code;
+          return;
+        }
+      }
+    },
+
     async setup() {
       const suite = rest[0];
       if (!suite) fail(`Usage: ${CLI} setup <suite>`);
@@ -2157,6 +2201,8 @@ export async function runCli(rawConfig, argv) {
   options [--a11y|--languages [ca,es]|--chaos [3]|--no-<option>|--off ...]
                    the cockpit's run options, shared by its pages: what its run button plays with
   setup <suite>    cast and initial state of a suite, sessions saved
+  full <suite>     fresh data, the suite's setup, then its recording, as one run (the
+                   cockpit's «Full run»); replay's looks and --allow-stale go to the replay
   sessions         fresh saved sessions for everybody with an account
   smoke            the app loads and the API answers
   decide <suite>   REPLAY | GENERATE <why> | ENV <why>, from the recording's hash

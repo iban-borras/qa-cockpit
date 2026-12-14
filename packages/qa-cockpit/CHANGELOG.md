@@ -17,6 +17,50 @@
   know the test, it also shows how long it usually takes, «usually
   ~9 min»: the median of its last five, with a race search's rounds left
   out. The clock turns amber once the test takes much longer.
+- **The bar goes by time.** It counted tests, so a nine-minute test held it
+  still at 92%. While a part runs and earlier runs know most of its tests,
+  each test now weighs what it usually takes, and the test going fills
+  its share as its time passes. The count beside the bar is still a count.
+- **`full <suite>`: a full run from a terminal.** It runs the reset, the
+  setup and the recording as one run, as the cockpit's «Full run» button
+  does. Three separate commands made three runs. The setup's run then
+  could not tell that a recording came after it. A stale recording is
+  refused before the reset, not after the setup. The replay's looks and
+  `--allow-stale` go to the replay.
+- **A run from another checkout keeps its photos.** A git worktree has its
+  own `<out>`, and a run launched from it writes its photos there. The
+  cockpit that followed the run from the main folder looked for them in its
+  own `<out>`, found none, and dropped them all. In one project, a person
+  had «No photos in this run» until the end of a run that had taken 100.
+  The CLI now tells the cockpit where its `<out>` is, and the cockpit copies
+  each photo into its own run as it arrives.
+- **The inspector lists a run's steps as they go.** Its list had only the
+  steps with a photo of the person, and a step has none until it ends.
+  During a long first step, it read «This person has no photos in this
+  run yet», with nothing to show what was going on. The list now has the
+  run's tests in order. Under each are the steps begun so far: the
+  person's own, the one going, and any step a live picture was held in.
+  A click on the step going goes to the live view. Tests still to come
+  close the list. A run that took no step photo of the person says so
+  above its steps.
+- **Notes on the live view.** The tack now works on the live picture too.
+  Pressing it holds the picture on screen as a photo of the run, and the
+  note goes on exactly what was seen. The photo keeps the step going then,
+  the time, the page's address and where it was scrolled to. It sits under
+  its step in the list and on the filmstrip. An agent reads it with
+  `notes`, as any other: the picture, the copy with the pins, the page and
+  the step. In later runs, the note follows to the photo of the same step,
+  roughly: the picture was a moment in the step, and the photo is its end.
+  A picture held between two steps follows nowhere, and is said to be
+  missing.
+- **A project's own capture can lend its frames to the live view.**
+  Watching a person live takes a screencast of their page. A project that
+  films clips with its own screencast had two on one page while somebody
+  watched, and the two starve each other of frames. QA Cockpit's own video
+  capture already shared its frames. Now a project's capture can too, with
+  `sharedFrames`, `liveFrame` and `ownFrames` from `qa-cockpit/worker`.
+  `sharedFrames` stops the live view's own screencast if one is going, and
+  `ownFrames` gives it back.
 - **The cards leave the log in the window.** Since 0.18.0 the cards take
   the table's whole width. Their 16:9 photos grow tall with it, and on a
   laptop the log fell below the window. A card's width now also depends
@@ -26,6 +70,11 @@
   window. The column count is the one that gives the widest cards. A card
   never gets narrower than 260 px, so in a window too short for that, the
   page scrolls. On a narrow screen a card is as wide as the table.
+- **More room for the table.** The suite's panel starts folded, showing
+  its title line and its state. Unfold it once and it stays unfolded. Its
+  summary shows the document's own formatting (bold, code), cut to two
+  lines; a click shows it whole. Hovering over the name or the logo shows
+  which version of QA Cockpit is running.
 
 ## 0.19.0 (2026-12-14)
 

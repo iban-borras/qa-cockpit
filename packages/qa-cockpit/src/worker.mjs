@@ -1084,6 +1084,7 @@ async function startLive(actor, entry) {
     cdp.on('Page.screencastFrame', (f) => {
       cdp.send('Page.screencastFrameAck', { sessionId: f.sessionId }).catch(() => {});
       entry.latest = f.data;
+      entry.latestMeta = f.metadata;
       const wait = LIVE_INTERVAL_MS - (Date.now() - entry.lastSent);
       if (wait <= 0) sendLive(actor, entry);
       else if (!entry.timer) entry.timer = setTimeout(() => sendLive(actor, entry), wait);
@@ -1099,19 +1100,51 @@ async function startLive(actor, entry) {
   }
 }
 
-/** This person's frames come from a video's capture (fixtures.mjs). */
-export function sharedFrames(actor) {
+/**
+ * This person's frames come from a capture of the page: a video's
+ * (fixtures.mjs), or a project's own, filming its clips with the page's
+ * screencast. The live view shows that capture's frames (liveFrame) and
+ * takes no screencast of its own: two on one page starve each other of
+ * frames. One already going stops. `ownFrames` gives it back.
+ * @param {string} actor
+ */
+export async function sharedFrames(actor) {
   const entry = pages.get(actor);
-  if (entry) entry.shared = true;
+  if (!entry) return;
+  entry.shared = true;
+  if (entry.cdp) {
+    // Somebody was watching: the capture's frames go to them now.
+    entry.watched = true;
+    await stopLive(entry);
+  }
 }
 
-/** A frame of the video's capture: the live view's, while somebody watches. */
-export function liveFrame(actor, frame) {
+/** The capture is over: the live view takes its own screencast again,
+ *  when somebody watches (pollWatch). */
+export function ownFrames(actor) {
+  const entry = pages.get(actor);
+  if (!entry) return;
+  entry.shared = false;
+  entry.watched = false;
+  entry.lastShared = undefined;
+}
+
+/**
+ * A frame of the capture (base64 JPEG, as CDP's `Page.screencastFrame`
+ * gives it), the live view's while somebody watches; its `metadata` too,
+ * when there is one, for a note pinned on it (where the page was scrolled
+ * to, its window).
+ * @param {string} actor
+ * @param {string} frame
+ * @param {any} [metadata]
+ */
+export function liveFrame(actor, frame, metadata) {
   const entry = pages.get(actor);
   if (!entry) return;
   entry.lastShared = frame;
   if (!entry.watched) return;
   entry.latest = frame;
+  entry.latestMeta = metadata;
   const wait = LIVE_INTERVAL_MS - (Date.now() - entry.lastSent);
   if (wait <= 0) sendLive(actor, entry);
   else if (!entry.timer) entry.timer = setTimeout(() => sendLive(actor, entry), wait);
@@ -1121,9 +1154,24 @@ function sendLive(actor, entry) {
   entry.timer = undefined;
   if (!entry.latest) return;
   const frame = Buffer.from(entry.latest, 'base64');
+  const m = entry.latestMeta;
   entry.latest = undefined;
+  entry.latestMeta = undefined;
   entry.lastSent = Date.now();
-  void post(`/api/live/${actor}`, frame, { 'Content-Type': 'image/jpeg' });
+  // Where the page is, for a note pinned on this picture (server.mjs,
+  // holdLive): its address, and from the screencast where it was scrolled
+  // to and its window in CSS pixels.
+  const headers = { 'Content-Type': 'image/jpeg' };
+  try {
+    headers['X-QA-URL'] = encodeURIComponent(entry.page.url());
+  } catch {
+    // A page closing: no address.
+  }
+  if (m && m.deviceWidth > 0) {
+    headers['X-QA-Scroll'] = `${Math.round(m.scrollOffsetX ?? 0)},${Math.round(m.scrollOffsetY ?? 0)}`;
+    headers['X-QA-CSS'] = `${Math.round(m.deviceWidth)}x${Math.round(m.deviceHeight)}`;
+  }
+  void post(`/api/live/${actor}`, frame, headers);
 }
 
 async function stopLive(entry) {

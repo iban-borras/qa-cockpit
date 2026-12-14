@@ -415,6 +415,18 @@ dialog#inspector::backdrop { background: rgba(4, 4, 6, 0.72); }
 .steps .action.end .n { display: inline-flex; align-items: center; justify-content: center; background: none; color: var(--ok); }
 .steps .action.end .n.failed { color: var(--err); }
 .steps .action.end .n.context { color: var(--faint); }
+/* A step the run began with no photo of this person (yet), and the one
+   going, which goes live; a live picture held for a note, under its step;
+   a test still to come. */
+.steps .step.bare { cursor: default; color: var(--muted); }
+.steps .step.bare:hover { background: transparent; }
+.steps .step.bare.now { cursor: pointer; color: var(--text); }
+.steps .step.bare.now:hover { background: var(--panel-2); }
+.steps .step .st.live { color: var(--accent-text); }
+.steps .action.live .n { display: inline-flex; align-items: center; justify-content: center; background: none; color: var(--accent-text); }
+.steps h4.pending { opacity: 0.6; }
+.steps .none-yet { margin: 10px 12px 2px; font-size: 12px; }
+.thumb .d.live { background: none; box-shadow: inset 0 0 0 2px var(--accent-text); }
 .st.failed { color: var(--err); }
 .st.context { color: var(--faint); }
 .stage { display: flex; flex-direction: column; min-height: 0; min-width: 0; padding: 12px; gap: 10px; }
@@ -877,6 +889,13 @@ dialog.ask p { margin: 0 0 16px; font-size: 14px; line-height: 1.5; }
 .suite-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .suite-head h2 { margin: 0; font-size: 16px; font-weight: 650; }
 .suite p { margin: 6px 0 0; font-size: 13px; color: var(--muted); line-height: 1.5; }
+/* The suite's summary as its document writes it, cut to two lines; a
+   click reads it whole. */
+#suiteSummary { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+#suiteSummary.cut { cursor: pointer; }
+#suiteSummary.open { display: block; }
+#suiteSummary b { color: var(--text); font-weight: 600; }
+#suiteSummary code { font: 12px var(--mono); color: var(--text); background: var(--panel-2); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
 .suite .suite-why { font-size: 12.5px; color: var(--faint); }
 /* A suite that cannot run says what it lacks, in plain sight. */
 .todo { margin-top: 12px; display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: 10px; background: var(--warn-soft); border: 1px solid rgba(251, 191, 36, 0.35); }

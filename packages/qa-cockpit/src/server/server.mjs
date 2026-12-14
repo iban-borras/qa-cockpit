@@ -303,13 +303,16 @@ function newRun(suite, label) {
     parts: null, // the parts it goes through, in order
     tests: {}, // title -> { status, duration, errors, trace, order }
     testOrder: [],
+    steps: [], // each step as it begins and ends, with or without a photo (stepLog)
     frames: [],
   };
 }
 
 function summary(r) {
   if (!r) return null;
-  const { dir, frames, closed, ...rest } = r;
+  // Its steps go with the run asked for (GET /api/runs/<id>), and then one
+  // by one as reports: a long run's would weigh on every message.
+  const { dir, frames, closed, steps, ...rest } = r;
   return { ...rest, frameCount: frames.length };
 }
 
@@ -684,7 +687,10 @@ function beginExternal(body) {
   const who = String(body.who ?? 'terminal').slice(0, 60);
   const command = String(body.command ?? kind).slice(0, 200);
   const label = `${kind}${suite ? ` of ${suite}` : ''} (${who})`;
-  task = { label, kind, suite, docker: false, startedAt: new Date().toISOString(), child: null, stopped: false, external: { pid, who } };
+  // Where its photos are written when it is not here: a run from another
+  // checkout of the project (a git worktree) writes them to its own <out>.
+  const out = typeof body.out === 'string' && path.isAbsolute(body.out) && path.resolve(body.out) !== path.resolve(CFG.paths.out) ? path.resolve(body.out) : null;
+  task = { label, kind, suite, docker: false, startedAt: new Date().toISOString(), child: null, stopped: false, external: { pid, who, out } };
   if (suite) {
     if (run && !run.closed) run.closed = true;
     run = newRun(suite, label);
@@ -1102,12 +1108,17 @@ function partsOf(x) {
 }
 
 function runPart(body) {
-  if (!searching(body) || !PARTS.includes(body.part)) return { ok: false };
-  run.part = body.part;
-  if (!run.parts?.includes(body.part)) run.parts = [...(run.parts ?? []), body.part];
-  // What the part before counted and did is not this one's.
-  run.phase = null;
-  run.current = null;
+  if (!searching(body)) return { ok: false };
+  // The parts it will go through, said before the first (`full`).
+  const parts = partsOf(body.parts);
+  if (parts) run.parts = parts;
+  if (PARTS.includes(body.part)) {
+    run.part = body.part;
+    if (!run.parts?.includes(body.part)) run.parts = [...(run.parts ?? []), body.part];
+    // What the part before counted and did is not this one's.
+    run.phase = null;
+    run.current = null;
+  } else if (!parts) return { ok: false };
   saveRun(run);
   broadcast('run', summary(run));
   return { ok: true };
@@ -1216,10 +1227,38 @@ function groupEnd(body) {
 
 // ---------------------------------------------------------------- report events
 
+/**
+ * THE STEPS OF A RUN as they begin and end, whoever acts and whether or not
+ * a photo comes of them: what the inspector lists while the run goes, before
+ * a step's photo (a long step has none until its end), and a step that has
+ * none at all. A test that ends closes the steps it left open.
+ */
+const MAX_STEPS = 3000;
+function stepLog(e) {
+  if (!Array.isArray(run.steps)) run.steps = [];
+  const open = (x) => x.test === e.test && x.status === 'running';
+  if (e.type === 'step:begin') {
+    if (run.steps.length >= MAX_STEPS) return;
+    run.steps.push({ test: String(e.test ?? ''), step: String(e.step ?? ''), actors: Array.isArray(e.actors) ? e.actors.map(String).slice(0, 20) : [], at: new Date().toISOString(), ms: null, status: 'running' });
+  } else if (e.type === 'step:end') {
+    const x = run.steps.findLast((s) => open(s) && s.step === e.step);
+    if (!x) return;
+    x.ms = Number.isFinite(e.duration) ? Math.round(e.duration) : null;
+    x.status = e.error ? 'failed' : 'passed';
+    if (e.error) x.error = String(e.error).slice(0, 300);
+  } else if (e.type === 'test:end') {
+    for (const x of run.steps) if (open(x)) x.status = e.status === 'passed' ? 'passed' : 'failed';
+  }
+}
+
 function onReport(e) {
   if (!run || run.closed || e.run !== run.id) return;
   if (e.type === 'run:begin') {
-    run.phase = { files: e.files, total: e.totalTests, done: 0 };
+    // How long each of its tests usually takes, when earlier runs know it:
+    // the page's bar then goes by time, not by count (a nine-minute test is
+    // not one twelfth of a setup).
+    const usual = Object.fromEntries((e.tests ?? []).map((x) => [x, usualOf(x)]));
+    run.phase = { files: e.files, total: e.totalTests, done: 0, usual };
     for (const t of e.tests ?? []) if (!run.testOrder.includes(t)) run.testOrder.push(t);
   } else if (e.type === 'test:begin') {
     // Since when, by this cockpit's clock (a container's may differ), and
@@ -1227,11 +1266,14 @@ function onReport(e) {
     run.current = { test: e.test, step: null, actors: [], since: new Date().toISOString(), usual: usualOf(e.test) };
     run.tests[e.test] = { ...(run.tests[e.test] ?? {}), status: 'running' };
   } else if (e.type === 'step:begin') {
+    stepLog(e);
     const same = run.current?.test === e.test;
     run.current = { test: e.test, step: e.step, actors: e.actors, since: same ? run.current.since : new Date().toISOString(), usual: same ? run.current.usual : usualOf(e.test) };
   } else if (e.type === 'step:end') {
+    stepLog(e);
     if (e.error) run.current = { ...(run.current ?? {}), test: e.test, step: e.step, actors: e.actors, error: e.error };
   } else if (e.type === 'test:end') {
+    stepLog(e);
     if (run.phase) run.phase.done += 1;
     // Its clock stops with it.
     if (run.current?.test === e.test) run.current = { ...run.current, since: null };
@@ -1245,8 +1287,21 @@ function onReport(e) {
 
 // A photo's file, as the worker names it: inside this run's frames/, and there.
 function frameFile(name) {
-  const file = inside(path.join(run.dir, 'frames'), path.relative(path.join('cockpit', run.id, 'frames'), String(name ?? '')));
-  return file && fs.existsSync(file) ? path.relative(CFG.paths.out, file).split(path.sep).join('/') : null;
+  const rel = path.relative(path.join('cockpit', run.id, 'frames'), String(name ?? ''));
+  const file = inside(path.join(run.dir, 'frames'), rel);
+  if (!file) return null;
+  // A run from another checkout of the project (a git worktree, with its
+  // own <out>) wrote it there: copied into this run, or the cockpit that
+  // follows the run would have none of its photos (found in CritKeep).
+  const theirs = task?.external?.out ? inside(path.join(task.external.out, 'cockpit', run.id, 'frames'), rel) : null;
+  if (theirs && !fs.existsSync(file) && fs.existsSync(theirs)) {
+    try {
+      fs.copyFileSync(theirs, file);
+    } catch {
+      return null;
+    }
+  }
+  return fs.existsSync(file) ? path.relative(CFG.paths.out, file).split(path.sep).join('/') : null;
 }
 
 const viewportOf = (v) => (v && Number.isFinite(v.width) ? { width: v.width, height: v.height } : null);
@@ -1462,6 +1517,76 @@ function writePart(res, buf) {
   res.write(`--frame\r\nContent-Type: image/jpeg\r\nContent-Length: ${buf.length}\r\n\r\n`);
   res.write(buf);
   res.write('\r\n');
+}
+
+// What the worker says of a live picture (worker.mjs, sendLive): the page's
+// address, where it was scrolled to and its window in CSS pixels.
+const lastLiveMeta = new Map(); // actor -> { url, scroll, css }
+function liveMetaOf(h) {
+  let url = '';
+  try {
+    url = decodeURIComponent(String(h['x-qa-url'] ?? '')).slice(0, 500);
+  } catch {
+    // An address it could not say: none.
+  }
+  const [sx, sy] = String(h['x-qa-scroll'] ?? '').split(',').map(Number);
+  const [cw, ch] = String(h['x-qa-css'] ?? '').split('x').map(Number);
+  return { url, scroll: { x: Number.isFinite(sx) ? sx : 0, y: Number.isFinite(sy) ? sy : 0 }, css: cw > 0 && ch > 0 ? { width: cw, height: ch } : null };
+}
+
+/** A JPEG's size in pixels, from its frame header; null if none is found. */
+function jpegSize(buf) {
+  let i = 2;
+  while (i + 9 < buf.length) {
+    if (buf[i] !== 0xff) {
+      i += 1;
+      continue;
+    }
+    const marker = buf[i + 1];
+    if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)) return { width: buf.readUInt16BE(i + 7), height: buf.readUInt16BE(i + 5) };
+    i += 2 + buf.readUInt16BE(i + 2);
+  }
+  return null;
+}
+
+/**
+ * A LIVE NOTE begins with the live picture held (the inspector's tack on
+ * the live view): it becomes a photo of the run, `kind: 'live'`, of the
+ * step going then, with the page's address and where it was scrolled to.
+ * A note pins on it as on any photo, and an agent reads it as one
+ * (notes.mjs); in a later run it follows to that step's photo (followNote).
+ * It is not a step's photo: the table, the comparisons and the run's
+ * counts leave it out.
+ */
+function holdLive(actor) {
+  if (!run || run.closed || !task || !lastLive.has(actor)) return { ok: false };
+  const buf = lastLive.get(actor);
+  const seq = run.frames.length + 1;
+  const name = `live-${seq}-${actor}.jpg`;
+  fs.writeFileSync(path.join(run.dir, 'frames', name), buf);
+  const meta = lastLiveMeta.get(actor) ?? { url: '', scroll: { x: 0, y: 0 }, css: null };
+  const c = run.current;
+  const frame = {
+    seq,
+    kind: 'live',
+    actor,
+    test: String(c?.test ?? ''),
+    step: String(c?.step ?? ''),
+    status: 'live',
+    error: null,
+    url: meta.url,
+    file: path.relative(CFG.paths.out, path.join(run.dir, 'frames', name)).split(path.sep).join('/'),
+    image: jpegSize(buf),
+    css: meta.css,
+    scroll: meta.scroll,
+    marks: [],
+    requests: [],
+    time: new Date().toISOString(),
+  };
+  run.frames.push(frame);
+  fs.appendFileSync(path.join(run.dir, 'frames.jsonl'), JSON.stringify(frame) + '\n');
+  broadcast('frame', frame);
+  return { ok: true, seq };
 }
 
 // ---------------------------------------------------------------- play as
@@ -1955,6 +2080,7 @@ async function handle(req, res) {
     return send(res, 200, {
       ...summary(r),
       frames: r.frames,
+      steps: r.steps ?? [],
       notes: readNotes(r.dir),
       pinned: pinnedSeqs(r.dir),
       // Notes of earlier runs of its suite, still open, on its photos.
@@ -1985,11 +2111,19 @@ async function handle(req, res) {
     return;
   }
 
+  // The live picture held for a note (the inspector's tack): a photo of the run.
+  const holding = /^\/api\/live\/([^/]+)\/hold$/.exec(p);
+  if (req.method === 'POST' && holding) {
+    const actor = decodeURIComponent(holding[1]);
+    if (!ACTOR.test(actor)) return send(res, 400, { error: 'actor' });
+    return send(res, 200, holdLive(actor));
+  }
   if (req.method === 'POST' && p.startsWith('/api/live/')) {
     const actor = p.slice('/api/live/'.length);
     if (!ACTOR.test(actor)) return send(res, 400, { error: 'actor' });
     const buf = await readBody(req, 4 * 1024 * 1024);
     lastLive.set(actor, buf);
+    lastLiveMeta.set(actor, liveMetaOf(req.headers));
     for (const c of liveClients.get(actor) ?? []) {
       try {
         writePart(c, buf);

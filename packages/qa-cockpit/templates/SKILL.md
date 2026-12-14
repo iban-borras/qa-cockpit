@@ -246,6 +246,7 @@ npx qa-cockpit tags             # the groups of suites (tags), and what is wrong
 npx qa-cockpit options          # the cockpit's run options (--a11y, --languages ca,es, --chaos 5, --no-<option>, --off ...)
 npx qa-cockpit reset            # fresh data; saved sessions cleared
 npx qa-cockpit setup <suite>    # the suite's setup, sessions saved
+npx qa-cockpit full <suite>     # reset, setup and the recording as ONE run (replay's looks go to the replay)
 npx qa-cockpit sessions         # fresh saved sessions for the cast
 npx qa-cockpit decide <suite>   # REPLAY | GENERATE <why> | ENV <why>
 npx qa-cockpit replay <suite>   # fresh sessions if old, then the recording
@@ -287,8 +288,10 @@ official image of the pinned version, for a stack made with `composeStack`.
 1. `up` if the stack is down.
 2. `decide <suite>` says what to do:
    - `ENV <why>`: fix the stack first.
-   - `REPLAY`: the recording matches the suite. `reset`, `setup <suite>`,
-     `replay <suite>` (or «full» through the cockpit). Green:
+   - `REPLAY`: the recording matches the suite. `full <suite>`: the reset,
+     the setup and the recording as one run, so the cockpit shows the setup
+     as a part of it and says the photos come with the recording (three
+     separate commands are three runs there). Green:
      `pass <suite> playwright green "<notes>"`. Red: the healer (below).
    - `GENERATE <why>`: no recording, or the suite changed since it was
      recorded. `reset`, `setup <suite>`, then the director writes or
@@ -396,7 +399,11 @@ to act on them:
    their states). Per photo: the photo, the copy «with the pins», the page,
    the device and the recording line. A step's photo is the whole page as
    the step left it; an action's is the window just before that action
-   (the report names it). On a touch screen (a phone, a tablet), a step's
+   (the report names it). A **live picture** is the window as the person
+   watched it during the run, held to pin a note on before the step had a
+   photo: the report gives the step going then, the time and the page, and
+   its pin is in the picture's pixels. In later runs that note sits on the
+   photo of the same step, roughly: look at both. On a touch screen (a phone, a tablet), a step's
    photo of a page longer than its window is painted as with a mouse:
    Chromium cannot take it otherwise, and the cockpit says so under it.
    What the app sizes for a finger (`pointer: coarse`) shows smaller there
@@ -1101,6 +1108,14 @@ test('T1 · Bob sees Alice\'s message', async ({ alice, bob }) => {
   photos are the tab's. When it closes, by the app or by the step, she is
   back on her page before it, with nothing to call; to go back while it
   stays open, `register` her page again.
+- **A capture of your own** (clips filmed with the page's screencast, CDP
+  `Page.startScreencast`) lends its frames to the cockpit's live view,
+  or the two screencasts on one page starve each other of frames whenever
+  somebody watches. When it starts, `await cockpit.sharedFrames('alice')`
+  (the live view's own screencast stops). Pass each frame on with
+  `cockpit.liveFrame('alice', frame.data, frame.metadata)`. When it ends,
+  `cockpit.ownFrames('alice')` gives the live view its own again (same
+  `qa-cockpit/worker` import).
 - When you cannot tell when to act, wait for the text the suite quotes,
   never for time.
 

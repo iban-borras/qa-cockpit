@@ -298,7 +298,7 @@ export async function compareRuns({ config, root, run, against, say = () => {} }
   const stepsOf = ({ frames }) => {
     const map = new Map();
     for (const f of frames) {
-      if (f.kind === 'action' || f.status === 'context') continue;
+      if (f.kind === 'action' || f.kind === 'live' || f.status === 'context') continue;
       let k = `${f.test}\u0001${f.step}\u0001${f.actor}`;
       for (let i = 2; map.has(k); i++) k = `${f.test}\u0001${f.step}\u0001${f.actor}\u0001${i}`;
       map.set(k, f);

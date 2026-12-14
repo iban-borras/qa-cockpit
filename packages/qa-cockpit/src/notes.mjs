@@ -201,7 +201,7 @@ export function markAt(frame, x, y) {
  *  action's photo is that screen, so nothing to say. */
 function onScreen(frame, y) {
   const vh = frame.viewport?.height;
-  if (!vh || frame.kind === 'action') return null;
+  if (!vh || frame.kind === 'action' || frame.kind === 'live') return null;
   const top = frame.scroll?.y ?? 0;
   return y < top ? 'above what was on screen' : y > top + vh ? 'below what was on screen' : 'on screen';
 }
@@ -271,7 +271,7 @@ export function photoKeys(frames) {
   const keyOf = new Map();
   const frameOf = new Map();
   const seen = new Map();
-  const steps = frames.filter((f) => f.kind !== 'action' && f.status !== 'context');
+  const steps = frames.filter((f) => f.kind !== 'action' && f.kind !== 'live' && f.status !== 'context');
   for (const f of steps) {
     const base = `${f.test}\u0001${f.step}\u0001${f.actor}`;
     const n = (seen.get(base) ?? 0) + 1;
@@ -297,6 +297,8 @@ export function photoKeys(frames) {
  *  moved with the action it sits on when that action is there too; or null
  *  when the other run has no such photo. */
 export function followNote(note, fromFrames, toFrames, fromKeys = photoKeys(fromFrames), toKeys = photoKeys(toFrames)) {
+  const live = fromFrames.find((f) => f.seq === note.seq && f.kind === 'live');
+  if (live) return followLive(note, live, toFrames);
   const key = fromKeys.keyOf.get(note.seq);
   const there = key ? toKeys.frameOf.get(key) : null;
   if (!there) return null;
@@ -306,6 +308,25 @@ export function followNote(note, fromFrames, toFrames, fromKeys = photoKeys(from
   const dx = same ? same.x - m.mark.x : 0;
   const dy = same ? same.y - m.mark.y : 0;
   return { seq: there.seq, x: Math.max(0, Math.round(note.x + dx)), y: Math.max(0, Math.round(note.y + dy)), anchored: Boolean(same) };
+}
+
+/**
+ * A note pinned on the live picture (server.mjs, holdLive) follows to the
+ * photo of the step that was going, the same person's, in the later run:
+ * roughly, since that photo is the step's end and the picture a moment in
+ * it. Its point goes from the picture's pixels to the page's, by the
+ * window's size in CSS pixels and where the page was scrolled to; never
+ * said to be anchored. A picture taken between two steps has no step: it
+ * follows nowhere, and is said to be missing.
+ */
+function followLive(note, live, toFrames) {
+  if (!live.step) return null;
+  const there = toFrames.find((f) => f.kind !== 'action' && f.kind !== 'live' && f.status !== 'context' && f.actor === live.actor && f.test === live.test && f.step === live.step);
+  if (!there) return null;
+  const k = live.css?.width && live.image?.width ? live.css.width / live.image.width : 1;
+  const x = note.x * k + (live.scroll?.x ?? 0);
+  const y = note.y * k + (live.scroll?.y ?? 0);
+  return { seq: there.seq, x: Math.max(0, Math.round(x)), y: Math.max(0, Math.round(y)), anchored: false };
 }
 
 // The runs a note follows into, as changes.mjs compares them: a recording
@@ -437,8 +458,9 @@ export function notesMarkdown({ runId, dir, frames, notes, out, project, level =
     'Left on the photos of this run by whoever reviewed it. Each is pinned to one point of one photo, and',
     'that point is what the note is about. A position is CSS pixels from the photo\'s top-left corner: a',
     'step\'s photo is the whole page as the step left it, an action\'s photo the window just before that',
-    'action. The copy «with the pins» shows each pin where it was dropped, numbered: look at it before',
-    'acting on a note.',
+    'action. A live picture is the window as somebody watched it during the run, held to pin a note on:',
+    'its position is in the picture\'s pixels. The copy «with the pins» shows each pin where it was dropped,',
+    'numbered: look at it before acting on a note.',
     '',
     'Each note has a state. Open: to act on. To verify: an agent fixed it, for the person to look at.',
     `Resolved or dismissed: closed by the person, and kept as a record${closed && !all ? ', one line each' : ''}. Under a note,`,
@@ -466,10 +488,18 @@ export function notesMarkdown({ runId, dir, frames, notes, out, project, level =
     }
     // An action's photo: the window just before it, and what it was.
     const action = f.kind === 'action' ? f.marks?.[0] : null;
-    const before = action ? `, just before action ${action.n ?? 1}` : '';
-    const what = action ? `; the window just before action ${action.n ?? 1}: ${action.kind} «${action.label}»` : '';
+    // The live picture a person held to pin a note on, during the run
+    // (server.mjs, holdLive): the window at that moment, in the step going.
+    const live = f.kind === 'live';
+    const at = live ? new Date(f.time).toTimeString().slice(0, 8) : '';
+    const before = action ? `, just before action ${action.n ?? 1}` : live ? `, the live picture at ${at}` : '';
+    const what = action
+      ? `; the window just before action ${action.n ?? 1}: ${action.kind} «${action.label}»`
+      : live
+        ? `; the window as it was live at ${at}, during that step${f.css ? ` (${f.css.width}×${f.css.height} CSS px, the picture ${f.image?.width ?? '?'}×${f.image?.height ?? '?'} px)` : ''}`
+        : '';
     lines.push(
-      `${h}# ${cap(f.actor)} · ${f.test} › ${f.step} (photo ${seq}${before})`,
+      `${h}# ${cap(f.actor)} · ${live && !f.step ? `${f.test || 'between steps'}` : `${f.test} › ${f.step}`} (photo ${seq}${before})`,
       '',
       `- Photo: \`${out}/${f.file}\`${pinned}`,
       `- Page \`${page}\`${device}${f.scroll?.y ? `, scrolled down ${f.scroll.y} px` : ''}${what}`,

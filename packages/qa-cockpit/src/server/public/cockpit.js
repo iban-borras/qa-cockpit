@@ -108,6 +108,11 @@ const frameUrl = (f) => `/out/${f.file}`;
 // field typed in or a key pressed, with its mark; it belongs to the step
 // photographed after it (`of`). Its number is the action's in the step.
 const isAction = (f) => f?.kind === 'action';
+/** A live picture a person held to pin a note on (server.mjs, holdLive): a
+ *  photo of the run, of the step going then, but not a step's own. */
+const isLiveShot = (f) => f?.kind === 'live';
+/** A photo that is not a step's own: an action's, or a live picture. */
+const isSide = (f) => isAction(f) || isLiveShot(f);
 const actionNo = (f) => f?.marks?.[0]?.n ?? '';
 const actionsOf = (step) => S.frames.filter((x) => x.of === step.seq);
 // A mark's number: its action's in the step; in a run from before, its
@@ -180,6 +185,22 @@ function fmtDur(ms) {
 }
 // A step this long is worth a look: it is painted amber in the inspector.
 const SLOW_STEP_MS = 10_000;
+/** Words as a suite's document writes them, as HTML: **bold**, *slanted*,
+ *  `code`, and a link's words (it is not followed from here). */
+function inlineMd(text) {
+  return String(text ?? '')
+    .split(/(`[^`]+`)/)
+    .map((part, i) =>
+      i % 2
+        ? `<code>${esc(part.slice(1, -1))}</code>`
+        : esc(part)
+            .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+            .replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')
+            .replace(/(^|[^*\w])[*_]([^*_\s](?:[^*_]*[^*_\s])?)[*_](?!\w)/g, '$1<i>$2</i>'),
+    )
+    .join('');
+}
+
 /** «6:40», a clock's minutes and seconds. */
 const clockOf = (secs) => `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
 /** «~40 s», «~9 min»: how long something usually takes, said roughly. */
@@ -214,6 +235,7 @@ const S = {
   log: { run: null, loading: null }, // the run whose log the box shows; lines that came while it loaded
   run: null, // the run shown: summary
   frames: [],
+  steps: [], // the run's steps as they began and ended, with or without a photo (server.mjs, stepLog)
   moments: [],
   table: { live: true, idx: 0 },
   acting: new Set(),
@@ -385,7 +407,9 @@ function renderSuitePanel() {
   if (!s) return;
   $('suiteTitle').textContent = s.title;
   $('suiteStatus').innerHTML = tagsOf(s);
-  $('suiteSummary').textContent = s.summary;
+  $('suiteSummary').innerHTML = inlineMd(s.summary);
+  $('suiteSummary').classList.remove('open');
+  cutSummary();
   $('suiteWhy').textContent = t(`status.${s.status}_why`);
   renderTodo(s);
   $('suiteTests').textContent = tn('suite.tests', s.tests);
@@ -845,6 +869,7 @@ document.addEventListener('click', (e) => {
 function buildMoments() {
   const out = [];
   for (const f of S.frames) {
+    if (isLiveShot(f)) continue;
     const key = `${f.test}\u0001${f.step}`;
     let m = out[out.length - 1];
     if (!m || m.key !== key) {
@@ -862,14 +887,16 @@ async function viewRun(id) {
   if (!id) {
     S.run = null;
     S.frames = [];
+    S.steps = [];
     S.notes = [];
     S.carried = [];
     S.carriedMissing = [];
   } else {
     const r = await api(`/api/runs/${encodeURIComponent(id)}`);
-    const { frames, notes, pinned, carried, carriedMissing, ...summary } = r;
+    const { frames, notes, pinned, carried, carriedMissing, steps, ...summary } = r;
     S.run = summary;
     S.frames = frames;
+    S.steps = steps ?? [];
     S.notes = notes ?? [];
     S.carried = carried ?? [];
     S.carriedMissing = carriedMissing ?? [];
@@ -1040,6 +1067,10 @@ function renderHeader() {
   renderChaosPicks();
   void waveFavicon(Boolean(st.task));
   waveLogo(Boolean(st.task));
+  // Which QA Cockpit this is: on its name and its logo (an image, or the
+  // drawing that waves in its place).
+  const named = st.version ? `QA Cockpit ${st.version}` : 'QA Cockpit';
+  for (const el of [$('brandName'), document.querySelector('.brand .mark')]) if (el) el.dataset.tip = named;
   const chip = $('stackChip');
   // Down while a run holds it: the run's own reset, for a moment, not an
   // alarm (CritKeep read «stopped» in red in the middle of a full run).
@@ -1383,14 +1414,12 @@ function renderStatus() {
   else now.textContent = t('now.idle');
 
   const ph = r?.phase;
-  const pct = ph && ph.total ? Math.round((100 * ph.done) / ph.total) : r && r.status !== 'running' ? 100 : 0;
   // How many tests of how many: the file they are in says nothing to whoever
   // watches (the line above names the test).
   const parts = r ? partsHtml(r) : null;
   if (parts) $('phaseText').innerHTML = parts;
   else $('phaseText').textContent = ph ? t('progress.phase', { done: ph.done, total: ph.total }) : t('progress.label');
-  $('progressText').textContent = `${pct}%`;
-  $('progressBar').style.width = `${pct}%`;
+  renderProgress();
   // In the colours of a run's state, and green while it goes well: red from
   // the first test that fails, amber for a run stopped or lost before its end.
   const broke = Object.values(r?.tests ?? {}).some((x) => x.status === 'failed' || x.status === 'timedOut');
@@ -1544,6 +1573,7 @@ async function deleteRun(id) {
 
 function tickElapsed() {
   tickClock();
+  renderProgress();
   const r = S.run;
   if (!r) return ($('runWhen').textContent = '');
   const end = r.endedAt ? new Date(r.endedAt) : new Date();
@@ -1569,6 +1599,42 @@ function tickClock() {
   el.textContent = usual ? `${clock} · ${t('clock.usual', { time: aboutDur(usual) })}` : clock;
   el.classList.toggle('over', Boolean(usual) && ms > usual * 1.5 && ms - usual > 30_000);
   el.dataset.tip = t(usual ? 'clock.tip_usual' : 'clock.tip');
+}
+
+/** The bar of the part going: by time while it runs and earlier runs know
+ *  how long its tests take (server.mjs, usualOf), else by count. */
+function renderProgress() {
+  const r = S.run;
+  const ph = r?.phase;
+  const byTime = r?.status === 'running' ? timeDone(r) : null;
+  const pct = Math.round(100 * (byTime ?? (ph?.total ? ph.done / ph.total : r && r.status !== 'running' ? 1 : 0)));
+  $('progressText').textContent = `${pct}%`;
+  $('progressBar').style.width = `${pct}%`;
+}
+
+/**
+ * How far the part going is by time, 0 to 1: its tests done, and the one
+ * going up to its usual time, each weighed by how long it usually takes.
+ * Tests no earlier run knows weigh the median of those known. Null when
+ * fewer than half are known: the count says it better then.
+ */
+function timeDone(r) {
+  const ph = r.phase;
+  const usual = ph?.usual ?? {};
+  const titles = Object.keys(usual);
+  const known = titles.map((x) => usual[x]).filter((ms) => ms > 0).sort((a, b) => a - b);
+  if (!ph?.total || titles.length !== ph.total || known.length * 2 < titles.length) return null;
+  const middle = known[Math.floor(known.length / 2)];
+  const weight = (x) => (usual[x] > 0 ? usual[x] : middle);
+  const all = titles.reduce((n, x) => n + weight(x), 0);
+  let done = 0;
+  for (const x of titles) {
+    const st = r.tests?.[x]?.status;
+    if (st && st !== 'running') done += weight(x);
+  }
+  const c = r.current;
+  if (c?.since && c.test in usual && r.tests?.[c.test]?.status === 'running') done += Math.min(Date.now() - Date.parse(c.since), 0.95 * weight(c.test));
+  return all > 0 ? Math.min(1, done / all) : null;
 }
 
 /** The part a run is in (server.mjs, runPart). Not said yet: its first, while
@@ -1630,7 +1696,7 @@ function people() {
 function frameAtTable(actor) {
   const limit = S.table.live || !S.moments.length ? Infinity : S.moments[S.table.idx].lastSeq;
   let best = null;
-  for (const f of S.frames) if (f.actor === actor && f.seq <= limit && !isAction(f)) best = f;
+  for (const f of S.frames) if (f.actor === actor && f.seq <= limit && !isSide(f)) best = f;
   return best;
 }
 
@@ -1982,6 +2048,74 @@ function renderInsPlay() {
   if ((why ?? '') !== ($('insPlayAs').dataset.tip ?? '')) $('insPlayAs').title = why ?? '';
 }
 
+/**
+ * The person's steps for the inspector's list, test by test in the run's
+ * order. A step with a photo of theirs is listed as before. Besides those,
+ * the steps the run began (server.mjs, stepLog) that are theirs, the one
+ * going, or one they held a live picture in: a long step has no photo
+ * until its end, and some never get one. A live picture goes under its
+ * step. While the run goes, the tests still to come close the list.
+ * A run from before the steps were kept lists its photos alone.
+ * @returns {{ test: string, pending?: boolean, rows: { photo?: any, step?: any, lives: any[] }[] }[]}
+ */
+function insOutline(list) {
+  const actor = S.ins.actor;
+  const going = isRunning();
+  const steps = S.steps ?? [];
+  // Each test where it first came (its first photo or step), and the tests
+  // still to come after them, in the run's order.
+  const planned = S.run?.testOrder ?? [];
+  const first = new Map();
+  const seen = (test, at) => {
+    const ms = Date.parse(at);
+    if (test && Number.isFinite(ms) && !(first.get(test) <= ms)) first.set(test, ms);
+  };
+  for (const x of list) seen(x.test, x.began ?? x.time);
+  for (const x of steps) seen(x.test, x.at);
+  const order = [...new Set([...planned, ...first.keys()])]
+    .filter(Boolean)
+    .sort((a, b) => (first.get(a) ?? Infinity) - (first.get(b) ?? Infinity) || planned.indexOf(a) - planned.indexOf(b));
+  const out = [];
+  for (const test of order) {
+    const photos = list.filter((x) => x.test === test && !isSide(x));
+    const lives = list.filter((x) => x.test === test && isLiveShot(x));
+    const begun = steps.filter((x) => x.test === test);
+    const usedPhoto = new Set();
+    const usedLive = new Set();
+    const livesOf = (step) => lives.filter((x) => x.step === step && !usedLive.has(x.seq) && usedLive.add(x.seq));
+    const rows = [];
+    for (const b of begun) {
+      const photo = photos.find((x) => !usedPhoto.has(x.seq) && x.step === b.step);
+      if (photo) {
+        usedPhoto.add(photo.seq);
+        rows.push({ photo, lives: livesOf(b.step) });
+        continue;
+      }
+      const held = livesOf(b.step);
+      const now = b.status === 'running' && S.run?.current?.test === test && S.run.current.step === b.step;
+      if (b.actors.includes(actor) || now || held.length) rows.push({ step: b, lives: held });
+    }
+    // Photos the steps did not name (a run from before they were kept), in their order.
+    for (const photo of photos) if (!usedPhoto.has(photo.seq)) rows.push({ photo, lives: livesOf(photo.step) });
+    const rest = lives.filter((x) => !usedLive.has(x.seq));
+    if (rest.length) rows.push({ lives: rest });
+    const state = S.run?.tests?.[test]?.status;
+    if (rows.length) out.push({ test, rows });
+    else if (going && !state) out.push({ test, pending: true, rows: [] });
+  }
+  return out;
+}
+
+/** The run's steps as its reports come, as the server keeps them (stepLog). */
+function keepStep(r) {
+  const open = (x) => x.test === r.test && x.status === 'running';
+  if (r.type === 'step:begin') S.steps.push({ test: r.test, step: r.step, actors: r.actors ?? [], at: r.time ?? new Date().toISOString(), ms: null, status: 'running' });
+  else if (r.type === 'step:end') {
+    const x = S.steps.findLast((y) => open(y) && y.step === r.step);
+    if (x) Object.assign(x, { ms: Number.isFinite(r.duration) ? Math.round(r.duration) : null, status: r.error ? 'failed' : 'passed' });
+  } else if (r.type === 'test:end') for (const x of S.steps) if (open(x)) x.status = r.status === 'passed' ? 'passed' : 'failed';
+}
+
 function renderInspector(first = false) {
   const ins = S.ins;
   if (!ins) return;
@@ -1999,7 +2133,9 @@ function renderInspector(first = false) {
   // A post-it belongs to its photo: another photo on screen closes it.
   if (S.note && (ins.live || (carriedOpen()?.seq ?? openNote()?.seq) !== f?.seq)) closePostit();
   if (ins.placing && (ins.live || !f)) stopPlacing();
-  $('insTack').disabled = ins.live || !f || Boolean(langOf(f));
+  // On the live view the tack holds the picture first (holdLive).
+  $('insTack').disabled = ins.live ? !isRunning() : !f || Boolean(langOf(f));
+  $('insTack').title = t(ins.live ? 'ins.tack_live' : 'note.add_title');
   const pinsOf = (x) => notesOn(x.seq).filter(pending).length;
   const oldOf = (x) => carriedOn(x.seq).filter((c) => pending(c.note)).length;
 
@@ -2025,7 +2161,9 @@ function renderInspector(first = false) {
   // actions, each with the photo from just before it, then «When done»,
   // the step's own photo. Its name heads them and goes to the first.
   const shown = ins.live ? null : f;
-  const open = shown ? (isAction(shown) ? shown.of : shown.seq) : null;
+  // A live picture opens the step it was held in, when that has a photo.
+  const liveOf = (x) => list.find((y) => !isSide(y) && y.test === x.test && y.step === x.step)?.seq ?? null;
+  const open = shown ? (isAction(shown) ? shown.of : isLiveShot(shown) ? liveOf(shown) : shown.seq) : null;
   // A step folded counts the notes on its actions' photos too.
   const actionPins = new Map();
   const actionOld = new Map();
@@ -2042,23 +2180,26 @@ function renderInspector(first = false) {
         .map((m) => `<button class="lost" data-origin="${esc(m.note.id)}" data-tip="${esc(`${m.from.test} › ${m.from.step}`)}">${esc(noteExcerpt(m.note.text))}</button>`)
         .join('')}</div>`
     : '';
-  let lastTest = null;
-  list.forEach((x, i) => {
-    if (isAction(x)) return;
-    if (x.test !== lastTest) {
-      html += `<h4><span class="tn" title="${esc(x.test)}">${esc(x.test)}</span>${testState(x.test)}</h4>`;
-      lastTest = x.test;
-    }
+  // A live picture under its step: when it was held, and its notes.
+  const liveRow = (a) =>
+    `<button class="action live${a === shown ? ' sel' : ''}" data-i="${list.indexOf(a)}"><span class="n live">${icon('radio', 'sm')}</span><span class="sx">${esc(t('ins.live_shot', { time: hhmmss(a.time) }))}</span>${pinBadge(pinsOf(a))}${oldBadge(oldOf(a))}</button>`;
+  const livePins = (lives) => lives.reduce((n, a) => n + pinsOf(a), 0);
+  const liveOld = (lives) => lives.reduce((n, a) => n + oldOf(a), 0);
+  // A step with a photo of this person, as before: folded, or unfolded into
+  // its actions, the live pictures held in it, and «When done».
+  const photoRow = (x, lives) => {
+    const i = list.indexOf(x);
     const st = x.status === 'failed' ? 'failed' : x.status === 'context' ? 'context' : 'passed';
     const ic = st === 'failed' ? 'alert' : st === 'context' ? 'dot' : 'check';
     const first = list.findIndex((a) => a.of === x.seq);
-    const unfolded = x.seq === open && first !== -1;
+    // Unfolded on screen: its actions, or a live picture held in it.
+    const unfolded = x.seq === open && (first !== -1 || lives.length > 0);
     const sel = x === shown && !unfolded ? ' sel' : x.seq === open ? ' open' : '';
     const dur = Number.isFinite(x.ms) ? `<span class="dur${x.ms >= SLOW_STEP_MS ? ' slow' : ''}">${esc(fmtDur(x.ms))}</span>` : '';
     // What the step's own photo shows: on the step folded, on «When done» unfolded.
     const marks = `${handOffBadge(x.realtime)}${findBadges(x)}${settleBadge(x)}${reloadBadge(x)}${consoleBadge(x)}${changeOf(x) ? '<i class="cdot" aria-hidden="true"></i>' : ''}`;
-    const pins = pinsOf(x) + (x.seq === open ? 0 : (actionPins.get(x.seq) ?? 0));
-    const olds = oldOf(x) + (x.seq === open ? 0 : (actionOld.get(x.seq) ?? 0));
+    const pins = pinsOf(x) + (x.seq === open ? 0 : (actionPins.get(x.seq) ?? 0) + livePins(lives));
+    const olds = oldOf(x) + (x.seq === open ? 0 : (actionOld.get(x.seq) ?? 0) + liveOld(lives));
     html += `<button class="step${sel}" data-i="${first === -1 ? i : first}"><span class="st ${st}">${icon(ic, 'sm')}</span><span class="sx">${esc(x.step)}</span>${unfolded ? '' : `${marks}${pinBadge(pins)}${oldBadge(olds)}`}${dur}</button>`;
     if (!unfolded) return;
     list.forEach((a, j) => {
@@ -2067,9 +2208,39 @@ function renderInspector(first = false) {
       const what = (a.marks ?? []).map((k) => `${verbOf(k)} ${quote(k.label)}`).join(' · ');
       html += `<button class="action${a === shown ? ' sel' : ''}" data-i="${j}"><span class="n ${m?.kind === 'type' || m?.kind === 'key' ? 'type' : ''}">${esc(actionNo(a))}</span><span class="sx">${esc(what)}</span>${pinBadge(pinsOf(a))}${oldBadge(oldOf(a))}<span class="at">${esc(sinceStep(a, m))}</span></button>`;
     });
+    html += lives.map(liveRow).join('');
     const end = Number.isFinite(x.ms) ? `+${fmtDur(x.ms)}` : '';
     html += `<button class="action end${x === shown ? ' sel' : ''}" data-i="${i}"><span class="n ${st}">${icon(ic, 'sm')}</span><span class="sx">${esc(t('ins.step_end'))}</span>${marks}${pinBadge(pinsOf(x))}${oldBadge(oldOf(x))}<span class="at">${esc(end)}</span></button>`;
-  });
+  };
+  // A step the run began with no photo of this person (yet): its words, how
+  // it went, and the live pictures held in it. The one going goes live.
+  const bareRow = (s, lives) => {
+    const going = s.status === 'running' && isRunning();
+    const st = s.status === 'failed' ? 'failed' : going ? 'live' : s.status === 'running' ? 'context' : 'passed';
+    const ic = st === 'failed' ? 'alert' : st === 'passed' ? 'check' : 'dot';
+    const dur = Number.isFinite(s.ms) ? `<span class="dur${s.ms >= SLOW_STEP_MS ? ' slow' : ''}">${esc(fmtDur(s.ms))}</span>` : '';
+    const tip = t(going ? 'ins.step_going' : 'ins.step_no_photo');
+    html += going
+      ? `<button class="step bare now${ins.live ? ' sel' : ''}" data-live="1" data-tip="${esc(tip)}"><span class="st ${st}">${icon(ic, 'sm')}</span><span class="sx">${esc(s.step)}</span>${pinBadge(livePins(lives))}</button>`
+      : `<div class="step bare" data-tip="${esc(tip)}"><span class="st ${st}">${icon(ic, 'sm')}</span><span class="sx">${esc(s.step)}</span>${pinBadge(livePins(lives))}${dur}</div>`;
+    html += lives.map(liveRow).join('');
+  };
+  const outline = insOutline(list);
+  for (const g of outline) {
+    if (g.pending) {
+      html += `<h4 class="pending"><span class="tn" title="${esc(g.test)}">${esc(g.test)}</span><span class="tstate">${esc(t('ins.pending'))}</span></h4>`;
+      continue;
+    }
+    html += `<h4><span class="tn" title="${esc(g.test)}">${esc(g.test)}</span>${testState(g.test)}</h4>`;
+    for (const row of g.rows) {
+      if (row.photo) photoRow(row.photo, row.lives);
+      else if (row.step) bareRow(row.step, row.lives);
+      else html += row.lives.map(liveRow).join('');
+    }
+  }
+  // A run that took no photo of this person: said, above its steps.
+  const none = !isRunning() && !list.some((x) => !isSide(x)) && outline.some((g) => g.rows.length);
+  if (none) html = `<p class="muted none-yet">${esc(t('ins.no_step_photos'))}</p>${html}`;
   $('insSteps').innerHTML = html || `<p class="muted" style="margin:12px">${esc(t('ins.no_photos_long'))}</p>`;
   if (!ins.held.steps) $('insSteps').querySelector('.action.sel, .step.sel')?.scrollIntoView({ block: 'nearest' });
 
@@ -2102,6 +2273,10 @@ function renderInspector(first = false) {
     const c = S.run?.current;
     $('insCap').textContent = c?.step ? t('ins.now', { test: c.test, step: c.step }) : t('ins.live');
     $('insWhere').textContent = f ? t('ins.last_photo', { label: frameLabel(f), time: hhmmss(f.time) }) : '';
+  } else if (isLiveShot(f)) {
+    // The live picture held for a note: when, during which step, where.
+    $('insCap').textContent = f.step ? `${f.test} › ${f.step}` : f.test || t('ins.live');
+    $('insWhere').textContent = [t('ins.live_shot', { time: hhmmss(f.time) }), pathOf(f.url)].filter(Boolean).join(' · ');
   } else if (isAction(f)) {
     $('insCap').textContent = `${f.test} › ${f.step}`;
     const into = sinceStep(f, f.marks?.[0]);
@@ -2141,11 +2316,11 @@ function renderInspector(first = false) {
   }
   $('insMarksList').innerHTML = !ins.live && f ? marksList(f) : '';
   $('insFindsList').innerHTML = !ins.live && f ? findsList(f) : '';
-  $('insHandOff').innerHTML = !ins.live && f && !isAction(f) ? handOffLine(f.realtime) : '';
-  $('insSettle').innerHTML = !ins.live && f && !isAction(f) ? settleLine(f) : '';
-  $('insReload').innerHTML = !ins.live && f && !isAction(f) ? reloadLine(f) : '';
-  $('insTouch').innerHTML = !ins.live && f && !isAction(f) ? touchLine(f) : '';
-  $('insConsole').innerHTML = !ins.live && f && !isAction(f) ? consoleLine(f) : '';
+  $('insHandOff').innerHTML = !ins.live && f && !isSide(f) ? handOffLine(f.realtime) : '';
+  $('insSettle').innerHTML = !ins.live && f && !isSide(f) ? settleLine(f) : '';
+  $('insReload').innerHTML = !ins.live && f && !isSide(f) ? reloadLine(f) : '';
+  $('insTouch').innerHTML = !ins.live && f && !isSide(f) ? touchLine(f) : '';
+  $('insConsole').innerHTML = !ins.live && f && !isSide(f) ? consoleLine(f) : '';
   $('insCopyInfo').hidden = ins.live || !f;
   $('insChangesLine').innerHTML = !ins.live && f ? changeLine(f) : '';
   // Its switch only in a run that found something.
@@ -2157,11 +2332,15 @@ function renderInspector(first = false) {
   $('insStrip').innerHTML = list
     .map((x, i) => {
       const g = isAction(x) ? x.of : x.seq;
-      const act = isAction(x);
+      const act = isSide(x);
       const cls = ['thumb', act ? 'mini' : '', g === group ? 'tight' : '', !ins.live && i === ins.idx ? 'sel' : '', !act && x.status === 'failed' ? 'failed' : ''].join(' ');
       group = g;
       const title = act ? `${x.test} › ${x.step} · ${t('ins.before', { n: actionNo(x) })}` : `${x.test} › ${x.step}`;
-      const label = act ? `<i class="d ${x.marks?.[0]?.kind === 'type' || x.marks?.[0]?.kind === 'key' ? 'type' : ''}"></i>${esc(actionNo(x))}` : esc(frameLabel(x) || '·');
+      const label = isLiveShot(x)
+        ? `<i class="d live"></i>${esc(hhmmss(x.time))}`
+        : act
+          ? `<i class="d ${x.marks?.[0]?.kind === 'type' || x.marks?.[0]?.kind === 'key' ? 'type' : ''}"></i>${esc(actionNo(x))}`
+          : esc(frameLabel(x) || '·');
       const kinds = new Set(allFindings(x).map((y) => y.kind));
       const found = `${kinds.has('a11y') ? '<i class="fdot"></i>' : ''}${kinds.has('lang') ? '<i class="fdot lang"></i>' : ''}`;
       const changed = changeOf(x) ? '<i class="cdot"></i>' : '';
@@ -2466,7 +2645,7 @@ function runReport(notesMd = '') {
     lines.push(`## ${test}: ${info.status ?? 'not run'}${Number.isFinite(info.duration) ? ` (${secs(info.duration)})` : ''}`, '');
     if (info.trace) lines.push(`- Trace: \`${OUT}/${info.trace}\``);
     for (const e of info.errors ?? []) lines.push('- Test error:', '', '```text', String(e.message ?? e), '```', '');
-    const frames = S.frames.filter((f) => f.test === test && !isAction(f));
+    const frames = S.frames.filter((f) => f.test === test && !isSide(f));
     const steps = [...new Set(frames.map((f) => f.step))];
     for (const step of steps) {
       const all = frames.filter((f) => f.step === step);
@@ -2624,7 +2803,7 @@ function marksOf(f) {
 // A STEP'S SCREEN IN THE APP'S OTHER LANGUAGES (`replay --languages`,
 // languages.mjs): a tab each over the photo. The language chosen stays while
 // the photos go by, on the steps that have it.
-const langOf = (f) => (S.ins?.lang && f && !isAction(f) ? (f.langs ?? []).find((l) => l.lang === S.ins.lang) ?? null : null);
+const langOf = (f) => (S.ins?.lang && f && !isSide(f) ? (f.langs ?? []).find((l) => l.lang === S.ins.lang) ?? null : null);
 /** The language a step's own photo is in: the screen's (a suite, or a person, may play in another than the suites'). */
 const ownLang = (f) => f?.langOwn ?? S.state.languages?.base ?? '';
 // A language of the app by its name: the config's (`languages.names`), the
@@ -3237,7 +3416,7 @@ function firstChange() {
     const f = S.frames.find((x) => x.seq === s.seq);
     if (f) return { actor: f.actor, seq: f.seq };
   }
-  const f = S.frames.find((x) => !isAction(x) && c?.tests?.onlyNow.includes(x.test));
+  const f = S.frames.find((x) => !isSide(x) && c?.tests?.onlyNow.includes(x.test));
   return f ? { actor: f.actor, seq: f.seq } : null;
 }
 
@@ -3558,6 +3737,11 @@ function goLiveOrEnd() {
 $('insSteps').addEventListener('click', (e) => {
   const lost = e.target.closest('[data-origin]');
   if (lost) return void openOrigin(lost.dataset.origin);
+  if (e.target.closest('[data-live]') && S.ins && isRunning()) {
+    letGo();
+    setLive(true);
+    return renderInspector();
+  }
   const b = e.target.closest('[data-i]');
   if (b) insGo(Number(b.dataset.i));
 });
@@ -3861,6 +4045,7 @@ function addNote(p) {
 }
 
 function startPlacing() {
+  if (S.ins?.live) return void holdLive();
   // Not on another language's photo: a note belongs to the step's own.
   if (!insFrame() || $('insTack').disabled) return;
   closePostit();
@@ -3871,6 +4056,28 @@ function startPlacing() {
   }
   S.ins.placing = true;
   renderPlacing();
+}
+
+/**
+ * The tack on the live view: the picture on screen is held as a photo of
+ * the run (server.mjs, holdLive), the inspector stops on it, and the note is
+ * placed there, on exactly what was seen, with the step going then. The
+ * live view is one click away again (L).
+ */
+async function holdLive() {
+  const actor = S.ins?.actor;
+  if (!actor || !isRunning()) return;
+  const r = await api(`/api/live/${encodeURIComponent(actor)}/hold`, { method: 'POST' }).catch(() => null);
+  if (!r?.ok) return banner(t('ins.hold_failed'), 'err');
+  // Its photo comes as the answer does, before or after it.
+  for (let i = 0; i < 30 && !S.frames.some((f) => f.seq === r.seq); i++) await new Promise((ok) => setTimeout(ok, 100));
+  if (S.ins?.actor !== actor) return;
+  const at = insFrames().findIndex((f) => f.seq === r.seq);
+  if (at === -1) return;
+  setLive(false);
+  S.ins.idx = at;
+  renderInspector();
+  startPlacing();
 }
 
 function stopPlacing() {
@@ -3890,7 +4097,8 @@ function renderPlacing() {
 // next click on the photo places it.
 $('insTack').addEventListener('pointerdown', (e) => {
   const tool = $('insTack');
-  if (e.button !== 0 || tool.disabled) return;
+  // On the live view, a click: the picture is held first (holdLive).
+  if (e.button !== 0 || tool.disabled || S.ins?.live) return;
   const start = { x: e.clientX, y: e.clientY };
   let ghost = null;
   tool.setPointerCapture(e.pointerId);
@@ -3927,7 +4135,7 @@ $('insTack').addEventListener('pointerdown', (e) => {
 });
 // From the keyboard: a click with no pointer behind it.
 $('insTack').addEventListener('click', (e) => {
-  if (e.detail !== 0) return;
+  if (e.detail !== 0 && !S.ins?.live) return;
   if (S.ins?.placing) stopPlacing();
   else startPlacing();
 });
@@ -4901,6 +5109,7 @@ function connect() {
       } else if (S.viewRunId === null && r.suite === S.suite) {
         S.run = r;
         S.frames = [];
+        S.steps = [];
         S.notes = [];
         S.carried = [];
         S.carriedMissing = [];
@@ -4934,6 +5143,7 @@ function connect() {
   es.addEventListener('report', (e) => {
     const r = JSON.parse(e.data);
     if (!S.run || !S.state.run || S.run.id !== S.state.run.id) return;
+    keepStep(r);
     if (r.type === 'step:begin') {
       S.acting = new Set(r.actors);
       renderCast();
@@ -4941,7 +5151,10 @@ function connect() {
       S.acting.clear();
       renderCast();
     }
-    if (S.ins) renderInsState();
+    if (S.ins) {
+      if (/^(step|test):/.test(r.type ?? '')) renderInspector();
+      else renderInsState();
+    }
   });
   es.addEventListener('changes', async (e) => {
     const d = JSON.parse(e.data);
@@ -5053,8 +5266,9 @@ function labelButtons() {
 
 // ---------------------------------------------------------------- the suite panel, folded
 
-/** The panel folds to its title line, to give the table the room; the
- *  choice is remembered. */
+/** The panel folds to its title line, to give the table the room. It
+ *  starts folded (what a suite is about is read once, its table every
+ *  time), and a choice to unfold it is remembered. */
 function foldLabel() {
   const folded = $('suitePanel').classList.contains('folded');
   const label = t(folded ? 'suite.unfold' : 'suite.fold');
@@ -5062,13 +5276,33 @@ function foldLabel() {
   $('suiteFold').setAttribute('aria-label', label);
 }
 $('suiteFold').innerHTML = icon('down');
-$('suitePanel').classList.toggle('folded', localStorageGet('suiteFolded') === '1');
+// A key of its own: the one before (`suiteFolded`) kept an unfolded panel
+// of when that was the default.
+$('suitePanel').classList.toggle('folded', localStorageGet('suiteOpen') !== '1');
 $('suiteFold').onclick = () => {
   const folded = !$('suitePanel').classList.contains('folded');
   $('suitePanel').classList.toggle('folded', folded);
-  localStorageSet('suiteFolded', folded ? '1' : '0');
+  localStorageSet('suiteOpen', folded ? '0' : '1');
   foldLabel();
+  cutSummary();
 };
+
+/** The summary cut to two lines says so, and a click reads it whole. */
+function cutSummary() {
+  const el = $('suiteSummary');
+  const open = el.classList.contains('open');
+  const cut = open || el.scrollHeight > el.clientHeight + 1;
+  el.classList.toggle('cut', cut);
+  if (cut) el.dataset.tip = t(open ? 'suite.read_less' : 'suite.read_all');
+  else delete el.dataset.tip;
+}
+$('suiteSummary').onclick = () => {
+  const el = $('suiteSummary');
+  if (!el.classList.contains('cut')) return;
+  el.classList.toggle('open');
+  cutSummary();
+};
+window.addEventListener('resize', cutSummary);
 
 // ---------------------------------------------------------------- the server, gone
 

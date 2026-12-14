@@ -346,6 +346,7 @@ reset                             fresh data; saved sessions cleared
 suites                            every suite and what it needs next
 tags [add|remove|about <tag> ...]  the groups of suites (tags.json), and what is wrong in it
 setup <suite>                     the suite's setup, sessions saved
+full <suite> [replay's looks]     reset, setup and the recording as one run (the cockpit's «Full run»)
 sessions                          fresh saved sessions for the cast
 decide <suite>                    REPLAY | GENERATE <why> | ENV <why>
 replay <suite> [playwright args]  the recording (sessions renewed when old)
