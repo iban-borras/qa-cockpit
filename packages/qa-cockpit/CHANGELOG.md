@@ -2,6 +2,13 @@
 
 ## 0.18.0 (unreleased)
 
+- **Migration for scripts and agents.** A changed or unstamped suite now
+  stops `replay` with exit 2 before it changes the stack. A tag with a
+  stale recording stops before its first reset. To review a single
+  recording, use `replay <suite> --allow-stale`, confirm in the cockpit,
+  or pass `"allowStale":true` to its `full` or `replay` action. Check the
+  requirements before stamping. Update existing project skills accordingly.
+  The cockpit also checks the run and coverage at the time of stamping.
 - A local npm link can change version without a reinstall. The chat
   example no longer repeats `npm ci` after a package version bump.
 - The example skips the language check on the sign-in screen after

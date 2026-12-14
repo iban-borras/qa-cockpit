@@ -246,12 +246,17 @@ const RUN_ACTIONS = new Set(['reset', 'setup', 'prepare', 'replay', 'full', 'gro
 
 async function act(action, extra = {}) {
   try {
+    const suite = S.suite;
+    if ((action === 'full' || action === 'replay') && suiteOf(suite)?.status === 'stale') {
+      if (!(await ask(t('status.stale_why', { suite }), t('replay.anyway')))) return { ok: false };
+      extra.allowStale = true;
+    }
     const res = await api('/api/action', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         action,
-        suite: S.suite,
+        suite,
         headed: $('optHeaded').checked,
         docker: $('optDocker').checked,
         a11y: $('optA11y').checked,
@@ -651,6 +656,11 @@ function renderPickerTags() {
   $('groupPlay').disabled = Boolean(S.state?.task) || Boolean(busyElsewhere()) || !S.state?.stack?.up || !playable;
   const skipped = tag.suites.length - playable;
   $('groupPlay').dataset.tip = skipped ? `${t('group.play_tip')} ${tn('group.skip_tip', skipped)}` : t('group.play_tip');
+  const stale = tag.suites.find((name) => suiteOf(name)?.status === 'stale');
+  if (stale) {
+    $('groupPlay').disabled = true;
+    $('groupPlay').dataset.tip = t('err.stale', { suite: stale });
+  }
 }
 
 function renderPicker() {
@@ -1127,7 +1137,7 @@ function updateButtons() {
     run.innerHTML = icon(r.icon) + `<span>${esc(t(r.label))}</span>` + looksHtml();
     run.dataset.tip = !st.stack.up
       ? t('stack.sub_down')
-      : [plan.why ? t('run.first', { why: plan.why }) : t(r.tip), s.status === 'stale' && t('status.stale_why')].filter(Boolean).join(' ');
+      : [plan.why ? t('run.first', { why: plan.why }) : t(r.tip), s.status === 'stale' && t('status.stale_why', { suite: s.name })].filter(Boolean).join(' ');
   }
   $('runMoreBtn').dataset.tip = t('btn.more');
   const menu = otherRuns(s, plan)

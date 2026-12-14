@@ -1635,9 +1635,14 @@ async function onAction(body) {
   // One round of a search again (`--chaos-seed`): from fresh data too, and
   // with any look.
   const seed = rounds ? null : intIn(Number(chaosSeed), 1, 999_999_999);
+  // Refuse before a Full run gets as far as resetting the stack. Only
+  // an explicit review of this one suite may try an unstamped recording.
+  const review = (action === 'full' || action === 'replay') && pick().status === 'stale';
+  if (review && body.allowStale !== true) throw new Refusal('stale', { suite });
   const replayArgs = (name) => [
     'replay',
     name,
+    ...(review ? ['--allow-stale'] : []),
     ...inDocker,
     ...(headed && !docker ? ['--headed'] : []),
     ...(rounds
@@ -1674,6 +1679,8 @@ async function onAction(body) {
     // touches no stack, so it goes ahead with a run going on.
     const s = pick();
     if (!s.recorded) throw new Refusal('no_recording', { suite: s.name });
+    const { green, coverage } = stampOf(s.name);
+    if (!green || coverage?.missing.length || coverage?.extra.length) throw new Refusal('stale', { suite });
     const header = stampRecording(CFG, s.name);
     log(`[cockpit] ${s.name}: its recording marked as up to date by hand (${header})`);
     broadcast('tags', suitesAndTags());
@@ -1706,7 +1713,10 @@ async function onAction(body) {
     const { tags } = readTags(CFG, new Set(known.map((x) => x.name)));
     const tag = tags.find((x) => x.name === body.tag);
     if (!tag) throw new Refusal('no_tag', { tag: String(body.tag ?? '') });
-    const first = tag.suites.map((n) => known.find((x) => x.name === n)).find((x) => x && x.recorded && x.setup && x.status !== 'stale');
+    const members = tag.suites.map((n) => known.find((x) => x.name === n));
+    const stale = members.find((s) => s?.status === 'stale');
+    if (stale) throw new Refusal('stale', { suite: stale.name });
+    const first = members.find((s) => s?.recorded && s.setup);
     if (!first) throw new Refusal('group_none', { tag: tag.name });
     const looks = replayArgs(first.name).slice(2).filter((a, i, all) => !a.startsWith('--chaos') && !all[i - 1]?.startsWith('--chaos'));
     started = startTask({ kind: 'full', suite: first.name, docker: Boolean(docker) }, [['replay', '--tag', tag.name, ...(body.keepGoing ? ['--keep-going'] : []), ...looks]]);

@@ -12,7 +12,7 @@ import { depsStale, installDeps, packageManager, playwrightCli as playwrightCliO
 import { acquireLock, breakLock, lockFileOf, readLock, StackBusy } from './lock.mjs';
 import { noteData, readData, staleFor, staleLine } from './stackdata.mjs';
 import { langSaid } from './languages.mjs';
-import { coverage, decide, listSuites, recordPass, stampRecording, suiteHeader } from './suites.mjs';
+import { checkRecording, coverage, decide, listSuites, recordPass, stampRecording, suiteHeader } from './suites.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const VERSION = JSON.parse(fs.readFileSync(path.join(HERE, '..', 'package.json'), 'utf8')).version;
@@ -338,6 +338,11 @@ export async function runCli(rawConfig, argv) {
     }
     if (code !== 0 && exit) process.exit(code);
     return code;
+  }
+
+  function refuseStale(suite, why) {
+    console.error(`Cannot replay "${suite}": ${why}. Review the recording with ${CLI} replay ${suite} --allow-stale before stamping it.`);
+    process.exitCode = 2;
   }
 
   /**
@@ -685,13 +690,13 @@ export async function runCli(rawConfig, argv) {
    * (QA_LOCK), so each has its own run in the cockpit, its looks' summary
    * and its comparison, as it would alone. The first suite that fails stops
    * the rest, to look at what broke, unless --keep-going (how far a problem
-   * reaches). A suite that cannot play (no recording, a stale one, no
-   * setup) is passed over, and said.
+   * reaches). A stale recording stops the group before its first reset.
    */
   async function replayGroup(tag, args) {
     const { readTags } = await import('./tags.mjs');
     const usage = `Usage: ${CLI} replay --tag <tag> [--keep-going] [--a11y] [--languages [es,fr]] [--realtime] [--changes] [--network] [--no-settle] [--in-docker]`;
     if (!tag || tag.startsWith('--')) fail(usage);
+    if (args.includes('--allow-stale')) fail('--allow-stale is for reviewing one suite at a time.');
     if (args.some((a) => a.startsWith('--chaos'))) fail(`--chaos looks for races in one suite: ${CLI} replay <suite> --chaos.`);
     const keepGoing = args.includes('--keep-going');
     const looks = [...args.filter((a) => a !== '--keep-going'), ...(IN_DOCKER ? ['--in-docker'] : [])];
@@ -699,12 +704,14 @@ export async function runCli(rawConfig, argv) {
     const { tags, problems } = readTags(config, new Set(all.keys()));
     const group = tags.find((x) => x.name === tag);
     if (!group) fail(`No tag «${tag}»${problems.length ? ` (${problems[0]})` : ''}: ${CLI} tags lists them.`);
+    const stale = group.suites.find((name) => all.get(name)?.status === 'stale');
+    if (stale) return refuseStale(stale, `its recording in «${tag}» is stale`);
     const plan = group.suites.map((name) => {
       const s = all.get(name);
-      const why = !s ? 'missing' : !s.recorded ? 'unrecorded' : s.status === 'stale' ? 'stale' : !s.setup ? 'nosetup' : null;
+      const why = !s ? 'missing' : !s.recorded ? 'unrecorded' : !s.setup ? 'nosetup' : null;
       return { suite: name, why };
     });
-    const said = { missing: 'no such suite', unrecorded: 'not recorded', stale: 'its recording is stale', nosetup: 'no setup' };
+    const said = { missing: 'no such suite', unrecorded: 'not recorded', nosetup: 'no setup' };
     const playing = plan.filter((p) => !p.why);
     if (!playing.length) fail(`No suite of «${tag}» can play: ${plan.map((p) => `${p.suite} (${said[p.why]})`).join(', ') || 'it has none'}.`);
     // In the container, what would stop every suite is said once, first.
@@ -1024,9 +1031,15 @@ export async function runCli(rawConfig, argv) {
       const tagAt = rest.indexOf('--tag');
       if (tagAt !== -1) return replayGroup(rest[tagAt + 1], rest.filter((_, i) => i !== tagAt && i !== tagAt + 1));
       const suite = rest[0];
-      if (!suite) fail(`Usage: ${CLI} replay <suite> [--network [--bodies]] [--a11y] [--languages [es,fr]] [--realtime] [--changes [run]] [--chaos [N] | --chaos-seed <n>] [--no-settle] [--in-docker] [playwright args]\n       ${CLI} replay --tag <tag> [--keep-going] [looks]`);
+      if (!suite) fail(`Usage: ${CLI} replay <suite> [--allow-stale] [--network [--bodies]] [--a11y] [--languages [es,fr]] [--realtime] [--changes [run]] [--chaos [N] | --chaos-seed <n>] [--no-settle] [--in-docker] [playwright args]\n       ${CLI} replay --tag <tag> [--keep-going] [looks]`);
       const file = recordingOf(config, suite);
       if (!file) fail(`No recording for the suite "${suite}" in ${P.recordings}`);
+      const { verdict, why } = checkRecording(config, suite, file);
+      if (verdict === 'ENV') fail(why);
+      if (verdict === 'GENERATE') {
+        if (!rest.includes('--allow-stale')) return refuseStale(suite, why);
+        console.warn(`Reviewing "${suite}" with --allow-stale: ${why}. Only the recorded tests will run.`);
+      }
       const network = rest.includes('--network');
       const bodies = rest.includes('--bodies');
       const a11y = rest.includes('--a11y');
@@ -1055,7 +1068,7 @@ export async function runCli(rawConfig, argv) {
       // same way; `--changes <run>`: with that one (changes.mjs).
       const changesFlag = valued('--changes', /^\d{8}-\d{6}-[\w.-]+$/);
       const dropped = new Set([...langsFlag.used, ...chaosFlag.used, ...seedFlag.used, ...changesFlag.used]);
-      const pwArgs = rest.slice(1).filter((a, i) => !dropped.has(i + 1) && !['--network', '--bodies', '--a11y', '--realtime', '--no-settle'].includes(a));
+      const pwArgs = rest.slice(1).filter((a, i) => !dropped.has(i + 1) && !['--allow-stale', '--network', '--bodies', '--a11y', '--realtime', '--no-settle'].includes(a));
       // Each step's photo at once, without waiting for its page to settle (worker.mjs).
       if (rest.includes('--no-settle')) process.env.QA_SETTLE = '0';
       if (seedFlag.on && !(Number.isInteger(seed) && seed >= 1 && seed <= 999_999_999)) fail(`--chaos-seed takes a round's seed, as a search printed it: ${CLI} replay ${suite} --chaos-seed 4711`);
@@ -2114,6 +2127,8 @@ export async function runCli(rawConfig, argv) {
   hash <suite>     the header line a recording of the suite must carry
   stamp <suite>    write that header into the recording's first line
   replay <suite>   fresh sessions, then the suite's recording (extra args go to Playwright);
+                   a stale or unstamped recording stops replay before setup (exit 2).
+                   --allow-stale: try that recording for review, without stamping it
                    --network: each person's requests kept too, as HARs without their secrets
                    (--bodies: with the text of the app's responses);
                    --a11y: each step's screen looked at for accessibility, with the cockpit:
@@ -2134,7 +2149,7 @@ export async function runCli(rawConfig, argv) {
                    last action made (config photos.settle)
   replay --tag <tag>   the tag's suites (tags.json) one after another, each as a full run (reset,
                    setup, replay) with the looks asked for; the first that fails stops the rest
-                   (--keep-going: every one)
+                   (--keep-going: every one). A stale recording stops the group before reset (exit 2).
   changes [run]    a run compared with an earlier green one (--against <run>, --json)
   languages check [person]   that change of language, tried on one screen and back
   network [run]    what a replay --network found, step by step: calls one after another,

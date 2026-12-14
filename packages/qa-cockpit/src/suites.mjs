@@ -2,7 +2,7 @@
 // person (or an agent) to follow, and the recording that plays it back. The
 // document is the source of truth; the recording carries, in its first
 // line, the hash of the document it was recorded from, so a changed suite is
-// never replayed from a stale recording.
+// requires an explicit review before replaying a stale recording.
 //
 // What the code reads in a document (the rest is for people):
 //   # Title
@@ -124,10 +124,15 @@ export function decide(config, suite) {
   } catch (e) {
     return { verdict: 'ENV', why: e instanceof Error ? e.message : String(e) };
   }
+  return checkRecording(config, suite);
+}
+
+// Replay checks this before it takes the stack. Its guard may already have
+// run in a parent command (a group), so keep it out of this check.
+export function checkRecording(config, suite, spec = recordingOf(config, suite)) {
   if (!fs.existsSync(docOf(config, suite))) {
     return { verdict: 'ENV', why: `No suite named "${suite}" in ${config.paths.suites}` };
   }
-  const spec = recordingOf(config, suite);
   if (!spec) return { verdict: 'GENERATE', why: 'no recording yet' };
   const first = fs.readFileSync(spec, 'utf8').split(/\r?\n/, 1)[0];
   const m = /sha256:([0-9a-f]{64})/.exec(first);
@@ -200,9 +205,7 @@ function suiteInfo(config, name, index) {
   const setup = Boolean(setupOf(config, name));
   let status = 'unrecorded';
   if (recording) {
-    const head = fs.readFileSync(recording, 'utf8').split(/\r?\n/, 1)[0];
-    const stamped = /sha256:([0-9a-f]{64})/.exec(head)?.[1];
-    status = stamped !== suiteHash(config, name) ? 'stale' : setup ? 'ready' : 'nosetup';
+    status = checkRecording(config, name, recording).verdict !== 'REPLAY' ? 'stale' : setup ? 'ready' : 'nosetup';
   }
   return {
     name,

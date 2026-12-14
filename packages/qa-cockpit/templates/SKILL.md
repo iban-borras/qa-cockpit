@@ -244,6 +244,7 @@ npx qa-cockpit setup <suite>    # the suite's setup, sessions saved
 npx qa-cockpit sessions         # fresh saved sessions for the cast
 npx qa-cockpit decide <suite>   # REPLAY | GENERATE <why> | ENV <why>
 npx qa-cockpit replay <suite>   # fresh sessions if old, then the recording
+npx qa-cockpit replay <suite> --allow-stale   # review one changed or unstamped recording before stamping it
 npx qa-cockpit replay <suite> -g T1   # one test; extra args go to Playwright
 npx qa-cockpit replay <suite> --network   # each person's requests kept as HARs, without secrets; «A look at the network»
 npx qa-cockpit replay <suite> --a11y      # each step's screen looked at for accessibility, with the cockpit; «Accessibility»
@@ -286,7 +287,8 @@ official image of the pinned version, for a stack made with `composeStack`.
      `pass <suite> playwright green "<notes>"`. Red: the healer (below).
    - `GENERATE <why>`: no recording, or the suite changed since it was
      recorded. `reset`, `setup <suite>`, then the director writes or
-     extends the recording, runs it until green, `stamp <suite>`, and
+     extends the recording, tries it with `replay <suite> --allow-stale`,
+     checks every requirement, then `stamp <suite>` when green and
      `pass <suite> "agent (<model>)" green "<notes>"`.
 3. No setup for that suite: write it after an existing one, mirroring the
    suite's setup table row by row, each row with the check it names.
@@ -303,6 +305,11 @@ change the data (they send, delete, sign out), so a replay always wants
 `replay`): when a `replay` says «The stack's data is not this suite's
 setup», stop and run `reset` and `setup <suite>` first, unless you are
 running one test again on purpose.
+
+An unstamped or stale recording stops `replay` with exit 2, even with
+`-g` or `--chaos-seed`. For a review only, use `--allow-stale` on one
+suite or send `"allowStale":true` with the cockpit's `full` or `replay`
+action. Never add it to CI or retry with it automatically.
 
 A green replay never stamps a stale recording: a test added to the suite
 and not recorded passes unseen, since nothing plays it. When a whole replay
@@ -326,7 +333,8 @@ green run when no test of the suite is missing from the recording.
 3. Read the app's code for the structure and its exact strings instead of
    guessing; when a locator cannot be derived from the code, drive the
    person's browser through the per-person MCP servers (`mcp`).
-4. Run it (through the cockpit when it is up), read the failure (the error,
+4. Run it (through the cockpit with `"allowStale":true` when it is up,
+   otherwise `replay <suite> --allow-stale`), read the failure (the error,
    the photo, the trace under `<out>`), fix the recording, run again. A
    failure that is the APP's, not the recording's, is not fixed in the
    recording: it is a runs row and a note.
@@ -678,9 +686,10 @@ npx qa-cockpit replay --tag smoke --keep-going --changes   # every one, compared
 cockpit (the page goes with it), with any look asked for (`--changes`,
 `--a11y`, `--languages`...; not `--chaos`). **The first suite that fails
 stops the rest**: look at it, fix what broke, play the group again;
-`--keep-going` plays every one, to see how far a problem reaches. A suite
-that cannot play (no recording, a stale one, no setup) is passed over, and
-said. The end lists each suite green, red, passed over or not played, and
+`--keep-going` plays every one, to see how far a problem reaches. A stale
+recording stops the group before its first reset (exit 2). Review that
+suite separately. A suite without a setup or recording is passed over.
+The end lists each suite green, red, passed over or not played, and
 the cockpit shows it under each of the group's runs. In the cockpit, the
 suite picker shows a tag's suites and plays its group, «Stop at the first
 failure» on unless taken off; the suite's panel puts tags on and takes them

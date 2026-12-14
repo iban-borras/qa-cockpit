@@ -48,9 +48,12 @@ to agents.
 - **Each person on their own device**: the host at a laptop, the players on
   their phones (`device: 'iPhone 15'`, any of Playwright's profiles or a
   size of your own), every card of the cockpit saying which.
-- **Recordings** that replay them, carrying the suite's hash: a suite that
-  changed is never replayed from a stale recording (`decide` says REPLAY,
-  GENERATE or ENV). And the cockpit's run button knows what the stack's
+- **Recordings** that carry the suite's hash. A changed or unstamped
+  recording stops `replay` with exit 2 before it changes the data.
+  `decide` says REPLAY, GENERATE or ENV. To review a single recording,
+  confirm in the cockpit or run `replay <suite> --allow-stale`. Only the
+  recorded tests run. Check the requirements before using `stamp`.
+  The cockpit's run button knows what the stack's
   data is: a replay when it is as the suite's setup left it, the full run
   (reset, setup, replay) when it is not (after another replay, a reset,
   another suite's setup), a reset and setup for a suite played by hand.
@@ -83,7 +86,9 @@ to agents.
 - **Groups of suites.** Tags in `suites/tags.json` group suites (`smoke`,
   one piece of the app, `release`); `replay --tag smoke` plays them one
   after another, each from fresh data, and stops at the first that fails
-  (`--keep-going` plays every one). An agent can propose and write a tag
+  (`--keep-going` plays every one). A stale recording stops the group
+  before the first reset. Review it separately. Suites with no setup or
+  recording are listed as skipped. An agent can propose and write a tag
   strategy for all your suites; the cockpit plays a tag from its suite
   picker.
 - **Agent-first setup.** `init` writes a skill (`SKILL.md`) that tells any
@@ -309,6 +314,7 @@ setup <suite>                     the suite's setup, sessions saved
 sessions                          fresh saved sessions for the cast
 decide <suite>                    REPLAY | GENERATE <why> | ENV <why>
 replay <suite> [playwright args]  the recording (sessions renewed when old)
+replay <suite> --allow-stale      review a changed or unstamped recording (otherwise exit 2)
 replay <suite> --network          ... and each person's requests, as HARs without secrets (--bodies)
 replay <suite> --a11y             ... and each step's screen looked at for accessibility (with the cockpit)
 replay <suite> --languages [fr,de] ... and each step's screen in the app's other languages: what does not fit
