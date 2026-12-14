@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.18.0 (unreleased)
+## 0.18.0 (2026-12-14)
 
 - **A stale recording is not replayed unless someone asks to review it.
   Scripts and agents need to change.** A suite whose document changed
