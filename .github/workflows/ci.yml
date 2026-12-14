@@ -37,7 +37,11 @@ jobs:
 
       - name: Every module parses
         working-directory: packages/qa-cockpit
-        run: find bin src templates -name '*.mjs' -o -name '*.js' | sort | xargs -n1 node --check
+        run: find bin src templates test -name '*.mjs' -o -name '*.js' | sort | xargs -n1 node --check
+
+      - name: Regression tests
+        working-directory: packages/qa-cockpit
+        run: node --test test/*.test.mjs
 
       - name: Line endings
         working-directory: packages/qa-cockpit
@@ -53,7 +57,7 @@ jobs:
             const files = p.files.map((f) => f.path);
             const must = ["bin/qa-cockpit.mjs", "src/index.mjs", "src/server/public/index.html", "templates/SKILL.md", "README.md", "CHANGELOG.md", "LICENSE"];
             const missing = must.filter((f) => !files.includes(f));
-            const stray = files.filter((f) => /(^|\/)(\.qa-cockpit|test-results|node_modules)\//.test(f));
+            const stray = files.filter((f) => /(^|\/)(\.qa-cockpit|test|test-results|node_modules)\//.test(f));
             console.log(`${p.name}@${p.version}: ${files.length} files, ${p.size} bytes`);
             if (missing.length) throw new Error(`missing: ${missing.join(", ")}`);
             if (stray.length) throw new Error(`should not ship: ${stray.join(", ")}`);
@@ -97,8 +101,13 @@ jobs:
       - run: npx --no-install qa-cockpit replay chat
       # The recording still matches its suite.
       - run: test "$(npx --no-install qa-cockpit decide chat)" = REPLAY
+      - name: Deliver a message to the slow phone
+        run: npx --no-install qa-cockpit replay chat --chaos-seed 127 -g T1
       - run: npx --no-install qa-cockpit down
         if: always()
+
+      - name: Review a run in Chromium
+        run: node --test cockpit.test.mjs
 
       - uses: actions/upload-artifact@v7
         if: failure()

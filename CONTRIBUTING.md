@@ -13,21 +13,29 @@ rules, plus how to check a change without a person beside it.
 
 ## Running it
 
-Node 20 or newer. The example is the package's own end-to-end test:
+Use Node 20 or newer for the package checks. CI runs the browser tests
+with Node 24. From the repository root, run
 
 ```bash
-cd examples/two-person-chat/qa
-npm install
-npx playwright install chromium
-npx qa-cockpit up
-npx qa-cockpit setup chat
-npx qa-cockpit replay chat       # 3 tests, green
-npx qa-cockpit cockpit           # «Full run» should be green too
-npx qa-cockpit down
+cd packages/qa-cockpit
+node --test
+cd ../../examples/two-person-chat/qa
+npm ci
+npx --no-install playwright install chromium
+node --test cockpit.test.mjs
+npx --no-install qa-cockpit up
+npx --no-install qa-cockpit setup chat
+npx --no-install qa-cockpit replay chat
+npx --no-install qa-cockpit decide chat  # REPLAY
+npx --no-install qa-cockpit replay chat --chaos-seed 127 -g T1
+npx --no-install qa-cockpit down
 ```
 
-Run it before any change is proposed, and say in the pull request that you
-did.
+The browser test runs both suites on a private copy and prints its path
+on failure. The manual commands use the example's own ports and reset
+its demo data. For a live view, run `npx --no-install qa-cockpit cockpit`
+in another terminal in the same folder. Say what you checked in the pull
+request.
 
 CI (`.github/workflows/ci.yml`) runs the same on Linux and Windows for
 every pull request, and checks that `npm pack` ships what it must and that

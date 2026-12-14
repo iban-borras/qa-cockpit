@@ -14,8 +14,8 @@ test('a changed suite stops direct, filtered, seeded and grouped replays before 
   const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'qa-replay-'));
   t.after(() => fs.rmSync(cwd, { recursive: true, force: true }));
   const write = (file, text) => fs.writeFileSync(path.join(cwd, file), text);
-  const cli = (...args) => spawnSync(process.execPath, [bin, 'replay', ...args], { cwd, encoding: 'utf8' });
   const file = path.join(cwd, 'qa-cockpit.config.mjs');
+  const cli = (...args) => spawnSync(process.execPath, [bin, '--config', file, 'replay', ...args], { cwd, encoding: 'utf8' });
   write('qa-cockpit.config.mjs', 'export default { stack: { urls() { throw Error("stack reached"); } } };');
   const config = resolveConfig({ stack: { urls() {} } }, file);
   for (const dir of ['suites', 'recordings', 'setups']) fs.mkdirSync(path.join(cwd, dir));

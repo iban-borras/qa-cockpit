@@ -15,8 +15,12 @@
   logout and explains why. It used to wait four seconds for a hidden menu.
 - The table shares the available width between the people on screen.
   A single card stays centred.
+- The cockpit names skipped suites when a group passes only in part.
 - An intermittent failure in `--chaos` indicates a possible race. The
   terminal, cockpit and report distinguish observations from causes.
+- Node tests cover the CLI, dependency checks, locking, timing, notes
+  and HAR cleanup. CI also runs the slow phone scenario and reviews
+  both chat suites through the local cockpit in Chromium.
 
 ## 0.17.1 (2026-12-09)
 
