@@ -1,7 +1,7 @@
 // The suites: one Markdown document per piece of the app, written for a
 // person (or an agent) to follow, and the recording that plays it back. The
 // document is the source of truth; the recording carries, in its first
-// line, the hash of the document it was recorded from, so a changed suite is
+// line, the hash of the document it was recorded from, so a changed suite
 // requires an explicit review before replaying a stale recording.
 //
 // What the code reads in a document (the rest is for people):

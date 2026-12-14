@@ -2802,7 +2802,11 @@ function renderGroupStrip() {
       })
       .join('');
     const red = f.results.filter((r) => r.status === 'failed').length;
-    const verdict = f.stopped ? t('group.stopped', { suite: suiteOf(f.stopped)?.title ?? f.stopped }) : red ? tn('group.red', red) : t('group.all_green');
+    const skipped = f.results.filter((r) => r.status === 'skipped');
+    const verdict = f.stopped ? t('group.stopped', { suite: suiteOf(f.stopped)?.title ?? f.stopped })
+      : red ? tn('group.red', red)
+      : skipped.length ? t('group.skipped', { why: skipped.map((r) => r.suite).join(', ') })
+      : t('group.all_green');
     body = `<div class="found"><span class="suites">${chips}</span><span class="verdict">${esc(verdict)}</span></div>`;
   }
   const html = `<div class="head">${icon('listChecks', 'sm')}<span class="what">${esc(t('group.head', { tag: g.tag, index: g.index, of: g.of }))}</span></div>${body}`;
