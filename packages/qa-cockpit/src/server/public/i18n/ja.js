@@ -374,6 +374,7 @@ export default {
   'status.nosetup': 'Setup なし',
   'status.ready_why': 'レコーディングはスイートと一致しています。実行できます。',
   'status.stale_why': '「{suite}」の記録はすべての要件を網羅していない可能性があります。確認用に実行しますか？',
+  'status.stale_run': 'それでも実行',
   'status.unrecorded_why': 'まだレコーディングされていません: 最初の実行は、ディレクター役のエージェントが行います。',
   'status.nosetup_why': 'レコーディングはありますが、Setup がありません。',
   'todo.title': '実行前に必要なもの',

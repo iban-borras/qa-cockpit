@@ -390,6 +390,7 @@ export default {
   'status.nosetup': 'Setup yok',
   'status.ready_why': 'Kayıt suite ile eşleşiyor: çalıştırılabilir.',
   'status.stale_why': '«{suite}» kaydı bazı gereksinimleri kapsamıyor olabilir. Yalnızca incelemek için çalıştırılsın mı?',
+  'status.stale_run': 'Yine de çalıştır',
   'status.unrecorded_why': 'Henüz kaydedilmedi: ilk koşuyu bir agent, yani yönetmen yapar.',
   'status.nosetup_why': 'Kaydedilmiş ama setup’ı eksik.',
   'todo.title': 'Çalışabilmesi için neye ihtiyacı var',

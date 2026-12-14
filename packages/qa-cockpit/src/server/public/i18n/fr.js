@@ -393,6 +393,7 @@ export default {
   'status.nosetup': 'Sans setup',
   'status.ready_why': 'L’enregistrement correspond à la suite : elle peut s’exécuter.',
   'status.stale_why': 'L’enregistrement de « {suite} » peut laisser des exigences sans contrôle. Le lancer uniquement pour vérification ?',
+  'status.stale_run': 'La lancer quand même',
   'status.unrecorded_why': 'Pas encore enregistrée : la première exécution revient à un agent, le réalisateur.',
   'status.nosetup_why': 'Enregistrée, mais son setup manque.',
   'todo.title': 'Ce qui manque pour pouvoir s’exécuter',

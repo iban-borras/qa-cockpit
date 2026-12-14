@@ -392,6 +392,7 @@ export default {
   'status.nosetup': 'Senza setup',
   'status.ready_why': 'La registrazione corrisponde alla suite: può essere eseguita.',
   'status.stale_why': 'La registrazione di «{suite}» potrebbe non coprire tutti i requisiti. Eseguirla solo per verificarla?',
+  'status.stale_run': 'Eseguila comunque',
   'status.unrecorded_why': 'Non ancora registrata: la prima volta la fa un agente, il regista.',
   'status.nosetup_why': 'Registrata, ma le manca il setup.',
   'todo.title': 'Cosa le serve per poter essere eseguita',

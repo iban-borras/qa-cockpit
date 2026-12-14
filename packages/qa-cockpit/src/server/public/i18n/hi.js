@@ -392,6 +392,7 @@ export default {
   'status.nosetup': 'कोई Setup नहीं',
   'status.ready_why': 'रिकॉर्डिंग Suite से मेल खाती है: यह चल सकती है।',
   'status.stale_why': '“{suite}” की रिकॉर्डिंग में कुछ ज़रूरतों की जाँच छूट सकती है। सिर्फ़ समीक्षा के लिए चलाएँ?',
+  'status.stale_run': 'फिर भी चलाएँ',
   'status.unrecorded_why': 'अभी रिकॉर्ड नहीं हुई: पहला रन डायरेक्टर एजेंट का होता है।',
   'status.nosetup_why': 'रिकॉर्ड हुई है, पर उसका Setup नहीं है।',
   'todo.title': 'चलने से पहले इसे क्या चाहिए',

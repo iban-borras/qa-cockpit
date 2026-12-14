@@ -390,6 +390,7 @@ export default {
   'status.nosetup': 'Kein Setup',
   'status.ready_why': 'Die Aufzeichnung passt zur Suite: sie kann laufen.',
   'status.stale_why': 'Die Aufzeichnung für „{suite}“ deckt möglicherweise nicht alle Anforderungen ab. Nur zur Prüfung ausführen?',
+  'status.stale_run': 'Trotzdem ausführen',
   'status.unrecorded_why': 'Noch nicht aufgezeichnet: Den ersten Lauf macht ein Agent als Regisseur.',
   'status.nosetup_why': 'Aufgezeichnet, aber das Setup fehlt.',
   'todo.title': 'Was ihr fehlt, bevor sie laufen kann',

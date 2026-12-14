@@ -396,6 +396,7 @@ export default {
   'status.nosetup': 'Sin setup',
   'status.ready_why': 'La grabación coincide con la suite: se puede ejecutar.',
   'status.stale_why': 'La grabación de «{suite}» puede dejar requisitos sin comprobar. ¿Ejecutarla solo para revisarla?',
+  'status.stale_run': 'Ejecutarla igualmente',
   'status.unrecorded_why': 'Aún no se ha grabado: la primera vez la hace un agente, el director.',
   'status.nosetup_why': 'Está grabada pero le falta el setup.',
   'todo.title': 'Qué le falta para poder ejecutarse',

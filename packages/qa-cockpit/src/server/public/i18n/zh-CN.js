@@ -371,6 +371,7 @@ export default {
   'status.nosetup': '没有 Setup',
   'status.ready_why': '录制与 Suite 一致：可以运行。',
   'status.stale_why': '“{suite}”的录制可能未覆盖所有要求。是否仅为检查而运行？',
+  'status.stale_run': '仍然运行',
   'status.unrecorded_why': '还没有录制：第一次运行由智能体的“导演”角色来做。',
   'status.nosetup_why': '已录制，但缺少 Setup。',
   'todo.title': '运行前还缺什么',

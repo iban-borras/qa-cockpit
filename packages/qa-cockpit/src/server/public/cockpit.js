@@ -248,7 +248,7 @@ async function act(action, extra = {}) {
   try {
     const suite = S.suite;
     if ((action === 'full' || action === 'replay') && suiteOf(suite)?.status === 'stale') {
-      if (!(await ask(t('status.stale_why', { suite }), t('replay.anyway')))) return { ok: false };
+      if (!(await ask(t('status.stale_why', { suite }), t('status.stale_run')))) return { ok: false };
       extra.allowStale = true;
     }
     const res = await api('/api/action', {

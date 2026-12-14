@@ -396,6 +396,7 @@ export default {
   'status.nosetup': 'Sense setup',
   'status.ready_why': 'La gravació coincideix amb la suite: es pot executar.',
   'status.stale_why': 'La gravació de «{suite}» pot deixar requisits sense comprovar. Vols executar-la només per a revisar-la?',
+  'status.stale_run': 'Executa-la igualment',
   'status.unrecorded_why': 'Encara no s’ha gravat: la primera volta la fa un agent, el director.',
   'status.nosetup_why': 'Està gravada però li falta el setup.',
   'todo.title': 'Què li falta per a poder executar-se',

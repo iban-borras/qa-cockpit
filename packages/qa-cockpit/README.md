@@ -112,7 +112,8 @@ unattended runs. Update existing copies of `qa/SKILL.md` from the
 - **Each person on their own device**: the host at a laptop, the players on
   their phones (`device: 'iPhone 15'`, any of Playwright's profiles or a
   size of your own), every card of the cockpit saying which.
-- **Recordings** carry the hash of the Markdown suite. `decide` says
+- **Recordings** carry the hash of the Markdown suite, its runs table left
+  out: a row written after a run does not make a recording stale. `decide` says
   REPLAY, GENERATE or ENV. The run button uses the state of the data to
   choose a replay, a full run (reset, setup and replay) or preparation
   for a manual test. Its menu lists the other available actions.

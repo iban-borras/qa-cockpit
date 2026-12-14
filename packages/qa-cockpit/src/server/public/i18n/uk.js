@@ -429,6 +429,7 @@ export default {
   'status.nosetup': 'Без setup',
   'status.ready_why': 'Запис відповідає suite: прогін можна запустити.',
   'status.stale_why': 'Запис «{suite}» може не охоплювати всі вимоги. Запустити лише для перевірки?',
+  'status.stale_run': 'Усе одно запустити',
   'status.unrecorded_why': 'Ще не записано: перший прогін — робота агента-режисера.',
   'status.nosetup_why': 'Записано, але немає setup.',
   'todo.title': 'Що потрібно, щоб це можна було запустити',

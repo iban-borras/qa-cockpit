@@ -428,6 +428,7 @@ export default {
   'status.nosetup': 'Bez setupu',
   'status.ready_why': 'Nagranie pasuje do suite: może się uruchomić.',
   'status.stale_why': 'Nagranie „{suite}” może nie obejmować wszystkich wymagań. Uruchomić tylko w celu sprawdzenia?',
+  'status.stale_run': 'Uruchom mimo to',
   'status.unrecorded_why': 'Jeszcze nie nagrano: pierwszy przebieg to zadanie agenta, reżysera.',
   'status.nosetup_why': 'Nagrana, ale brakuje jej setupu.',
   'todo.title': 'Czego jej brakuje, zanim będzie można ją uruchomić',

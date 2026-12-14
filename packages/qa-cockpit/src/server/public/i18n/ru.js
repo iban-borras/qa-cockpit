@@ -429,6 +429,7 @@ export default {
   'status.nosetup': 'Нет setup',
   'status.ready_why': 'Запись соответствует suite: её можно запускать.',
   'status.stale_why': 'Запись «{suite}» может не охватывать все требования. Запустить только для проверки?',
+  'status.stale_run': 'Всё равно запустить',
   'status.unrecorded_why': 'Записи пока нет: первый прогон делает агент-режиссёр.',
   'status.nosetup_why': 'Запись есть, но setup отсутствует.',
   'todo.title': 'Что нужно до запуска',

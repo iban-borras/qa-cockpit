@@ -396,6 +396,7 @@ export default {
   'status.nosetup': 'No setup',
   'status.ready_why': 'The recording matches the suite: it can run.',
   'status.stale_why': 'The recording for «{suite}» may miss requirements. Run it for review only?',
+  'status.stale_run': 'Run it anyway',
   'status.unrecorded_why': 'Not recorded yet: the first run is an agent’s, the director’s.',
   'status.nosetup_why': 'Recorded, but its setup is missing.',
   'todo.title': 'What it needs before it can run',
