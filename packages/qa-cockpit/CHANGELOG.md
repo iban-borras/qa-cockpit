@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.20.0 (2026-12-14)
 
 - **A run says what it does before its recording.** A run from fresh data
   goes through a reset and the suite's setup before its recording, and
