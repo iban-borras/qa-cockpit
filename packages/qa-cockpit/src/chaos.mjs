@@ -17,6 +17,7 @@
 // people's actions at once; in a round, in the order and at the offsets the
 // seed says. Nothing of this costs a run without it.
 import fs from 'node:fs';
+import { devServerOfUrl } from './devserver.mjs';
 
 const SEED = /^\d{1,9}$/.test(process.env.QA_CHAOS ?? '') ? Number(process.env.QA_CHAOS) : null;
 const LOG = process.env.QA_CHAOS_LOG || null;
@@ -153,6 +154,10 @@ function delayPushes(ms) {
 }
 
 const disturbed = new Set();
+// The front's development server, once seen in this round (devserver.mjs):
+// each of its modules waits the network delay too, and a page may take tens
+// of seconds to start (found in CritKeep: 212 modules, 28 s, at +800 ms).
+let devServer = null;
 
 /**
  * A person's page slowed the way this round's seed says, before it opens
@@ -162,6 +167,13 @@ const disturbed = new Set();
  */
 export async function disturb(person, page, quietly = (_, fn) => fn()) {
   if (!enabled) return;
+  if (!devServer) {
+    page.on('request', (request) => {
+      if (devServer) return;
+      devServer = devServerOfUrl(request.url());
+      if (devServer) note({ kind: 'dev', server: devServer });
+    });
+  }
   const p = profileOf(SEED, person);
   if (!disturbed.has(person)) {
     disturbed.add(person);
@@ -226,7 +238,7 @@ export function testEnded(testInfo) {
 
 /** What a round's log says: the people slowed, its steps and its tests. */
 export function readRound(file) {
-  const round = { people: {}, steps: [], tests: [] };
+  const round = { people: {}, steps: [], tests: [], devServer: null };
   let text = '';
   try {
     text = fs.readFileSync(file, 'utf8');
@@ -243,6 +255,7 @@ export function readRound(file) {
     if (x.kind === 'person') round.people[x.person] = x.profile;
     else if (x.kind === 'step') round.steps.push({ test: x.test, step: x.step, status: x.status, error: x.error });
     else if (x.kind === 'test') round.tests.push({ test: x.test, status: x.status, error: x.error });
+    else if (x.kind === 'dev' && typeof x.server === 'string') round.devServer = x.server;
   }
   return round;
 }
@@ -267,6 +280,8 @@ export function foundIn(rounds) {
   const all = [...steps.values()];
   return {
     rounds: rounds.map(({ round, seed, status, run = null, people }) => ({ round, seed, status, run, people })),
+    // A development server seen in a round: its modules slowed too (disturb).
+    devServer: rounds.map((r) => r.devServer).find(Boolean) ?? null,
     unstable: all.filter((x) => x.failed.length && x.passed.length),
     always: all.filter((x) => x.failed.length && !x.passed.length),
     outside: rounds

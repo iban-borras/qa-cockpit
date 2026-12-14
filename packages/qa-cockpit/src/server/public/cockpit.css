@@ -528,6 +528,8 @@ button.chip.chg-tag:hover { background: rgba(251, 146, 60, 0.22); border-color: 
 .races li b { color: var(--text); font-weight: 550; }
 .races li code { flex-basis: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 11.5px/1.4 var(--mono); color: var(--err); }
 .races li .again { margin-left: auto; }
+.races .dev { margin: 0; display: flex; align-items: flex-start; gap: 6px; padding: 6px 10px; border-radius: 8px; background: var(--warn-soft); color: var(--text); }
+.races .dev svg.i { flex: none; margin-top: 2px; color: var(--warn); }
 .races .again svg.i { width: 13px; height: 13px; }
 /* REPORTS FROM «PLAY AS» (cockpit.js renderPlays): who plays in a window
    of their own, what they did since the last report, the window as it is

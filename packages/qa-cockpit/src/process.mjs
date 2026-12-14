@@ -103,6 +103,8 @@ export function processStack(opts) {
   return {
     name,
     healthPath: opts.health ?? null,
+    // One stack on its address, whichever checkout drives it (lock.mjs).
+    lockKey: `process:${opts.app}`,
     urls() {
       if (!pid()) throw new Error(`The stack "${name}" is not running (no process of ours).`);
       return urlsOf();

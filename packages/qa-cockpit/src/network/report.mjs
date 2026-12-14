@@ -17,6 +17,7 @@
 // CritKeep: most of a first report was that).
 import fs from 'node:fs';
 import path from 'node:path';
+import { devServerOfUrl } from '../devserver.mjs';
 
 // A call that starts this soon after another one ended most likely waited
 // for it: the page read the answer, then asked the next thing.
@@ -133,10 +134,9 @@ const headerOf = (list, name) => (list ?? []).find((h) => String(h.name).toLower
 /** The development server a run's front was served by, if it was one. */
 function devServerOf(entries) {
   for (const e of entries) {
-    const url = String(e.request?.url ?? '');
-    if (/\/@vite\/client|\/@react-refresh/.test(url) || String(headerOf(e.request?.headers, 'sec-websocket-protocol') ?? '').includes('vite-hmr')) return 'Vite';
-    if (/\/_next\/webpack-hmr|\/_next\/static\/development\//.test(url)) return 'Next.js';
-    if (/\/__webpack_hmr|\/webpack-dev-server|\/sockjs-node\//.test(url)) return 'webpack';
+    if (String(headerOf(e.request?.headers, 'sec-websocket-protocol') ?? '').includes('vite-hmr')) return 'Vite';
+    const server = devServerOfUrl(e.request?.url);
+    if (server) return server;
   }
   return null;
 }

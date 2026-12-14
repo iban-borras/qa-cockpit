@@ -2,8 +2,15 @@
 // begins with a reset, so two at once wipe each other's state (it happened:
 // a cockpit run reset the database under somebody else's recording). Every
 // command that changes the stack's state (reset, setup, sessions, replay,
-// down, purge) takes `<out>/qa.lock` first, and a second one is refused with
-// who holds it, since when and doing what.
+// down, purge) takes the stack's lock first, and a second one is refused
+// with who holds it, since when, doing what and from which folder.
+//
+// The lock lives where the stack does, not in a project's <out>: several
+// checkouts of one project (git worktrees, each with its own <out>) drive one
+// stack, and each saw only its own lock (two agents' runs met on one
+// database). A compose project is one on the machine's Docker, a process
+// stack one on its address: one lock each, in a folder of the machine's
+// (lockFileOf).
 //
 // A lock whose process is gone does not count. A sequence (the cockpit's
 // «Full run», or a chain of your own) takes it once and hands it to its
@@ -19,20 +26,46 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 
-/** The lock file of a project. */
+/**
+ * What the stack is, wherever it is driven from: `stack.lockKey` when the
+ * config gives one, the compose project's name (composeStack), or the
+ * address of a process stack (processStack). Null for a stack of the
+ * project's own making that says nothing: its lock stays in <out>.
+ */
+export function lockKeyOf(config) {
+  const stack = config.stack ?? {};
+  if (typeof stack.lockKey === 'string' && stack.lockKey) return stack.lockKey;
+  if (typeof stack.compose?.project === 'string' && stack.compose.project) return `compose:${stack.compose.project}`;
+  return null;
+}
+
+/** The folder of the machine's stack locks: QA_LOCK_DIR, or ~/.qa-cockpit/locks. */
+export function lockDir() {
+  return process.env.QA_LOCK_DIR || path.join(os.homedir(), '.qa-cockpit', 'locks');
+}
+
+/** The lock file of a project's stack: one per stack on the machine (lockKeyOf), or <out>/qa.lock. */
 export function lockFileOf(config) {
-  return path.join(config.paths.out, 'qa.lock');
+  const key = lockKeyOf(config);
+  if (!key) return path.join(config.paths.out, 'qa.lock');
+  const name = key.replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'stack';
+  return path.join(lockDir(), `${name}-${createHash('sha1').update(key).digest('hex').slice(0, 8)}.lock`);
+}
+
+/** «, from C:\…\worktrees\b\qa» when the holder drives the stack from another folder than `here`. */
+export function elsewhere(holder, here) {
+  return holder?.where && here && path.resolve(holder.where) !== path.resolve(here) ? `, from ${holder.where}` : '';
 }
 
 /** The stack is taken: the refusal carries the holder. */
 export class StackBusy extends Error {
-  constructor(holder, cli = 'npx qa-cockpit') {
+  constructor(holder, cli = 'npx qa-cockpit', here = null) {
     super(
       `The stack is in use: ${holder.who} runs «${holder.command}» since ${new Date(holder.since).toLocaleTimeString()} ` +
-        `(pid ${holder.pid}). Wait for it to end; if it hangs, ${cli} unlock.`,
+        `(pid ${holder.pid}${elsewhere(holder, here)}). Wait for it to end; if it hangs, ${cli} unlock.`,
     );
     this.holder = holder;
   }
@@ -124,19 +157,21 @@ export function whoAmI() {
  * it back itself.
  * @param {string} file the lock file (lockFileOf)
  * @param {string} command what the holder is doing, as the refusal says it
- * @param {{ who?: string, untilExit?: boolean, cli?: string }} [opts]
+ * @param {{ who?: string, untilExit?: boolean, cli?: string, where?: string }} [opts]
+ *   `where`: the project folder it is taken from, said to the others
  */
 export function acquireLock(file, command, opts = {}) {
   const current = readLock(file);
   const inherited = process.env.QA_LOCK;
   if (current && inherited && current.token === inherited) return { token: inherited, who: current.who, release: () => {} };
-  if (current) throw new StackBusy(current, opts.cli);
+  if (current) throw new StackBusy(current, opts.cli, opts.where);
   const lock = {
     token: randomUUID(),
     pid: process.pid,
     who: opts.who ?? whoAmI(),
     command,
     since: new Date().toISOString(),
+    ...(opts.where ? { where: opts.where } : {}),
   };
   fs.mkdirSync(path.dirname(file), { recursive: true });
   // `wx` creates or fails: of two commands that both saw no lock, one wins.
@@ -148,7 +183,7 @@ export function acquireLock(file, command, opts = {}) {
     } catch (e) {
       if (e.code !== 'EEXIST' || attempt > 0) throw e;
       const other = readLock(file);
-      if (other) throw new StackBusy(other, opts.cli);
+      if (other) throw new StackBusy(other, opts.cli, opts.where);
       fs.rmSync(file, { force: true });
     }
   }

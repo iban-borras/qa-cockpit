@@ -594,7 +594,7 @@ async function startTask(what, sequence) {
   // steps are handed the lock through QA_LOCK (lib/lock.mjs).
   let lock;
   try {
-    lock = acquireLock(LOCK_FILE, sequence.map((args) => args.join(' ')).join(' → '), { who: 'Cockpit', untilExit: false, cli: CFG.cli });
+    lock = acquireLock(LOCK_FILE, sequence.map((args) => args.join(' ')).join(' → '), { who: 'Cockpit', untilExit: false, cli: CFG.cli, where: CFG.paths.project });
   } catch (e) {
     if (e instanceof StackBusy) throw busyRefusal(e.holder);
     throw e;
@@ -980,6 +980,7 @@ function foundOf(x) {
   return {
     of: intIn(x.of, 1, 50),
     stopped: intIn(x.stopped, 0, 50),
+    devServer: textOf(x.devServer, 40),
     rounds: list(x.rounds, 51)
       .map((r) => ({
         round: intIn(r?.round, 0, 50),
@@ -1505,7 +1506,9 @@ function lockInfo() {
   // «Mine» is a lock the page already shows as a running task: the
   // cockpit's own, or the terminal's run it follows.
   const mine = Boolean((task?.lock && held?.token === task.lock.token) || (task?.external && held?.pid === task.external.pid));
-  return held ? { who: held.who, command: held.command, since: held.since, pid: held.pid, mine } : null;
+  // Taken from another checkout of the project (lock.mjs): which folder.
+  const where = held?.where && path.resolve(held.where) !== path.resolve(CFG.paths.project) ? held.where : null;
+  return held ? { who: held.who, command: held.command, since: held.since, pid: held.pid, where, mine } : null;
 }
 
 // A run launched from a terminal takes the lock without the cockpit knowing:

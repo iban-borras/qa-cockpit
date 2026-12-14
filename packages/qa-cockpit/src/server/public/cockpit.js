@@ -1183,6 +1183,7 @@ const TIPS = {
       <dl class="tip-rows">
         <dt>${esc(t('busy.doing'))}</dt><dd><code>${esc(b.command)}</code></dd>
         <dt>${esc(t('busy.since'))}</dt><dd>${esc(hhmm(b.since))} · ${esc(tn('busy.ago', mins))}</dd>
+        ${b.where ? `<dt>${esc(t('busy.where'))}</dt><dd><code>${esc(b.where)}</code></dd>` : ''}
       </dl>
       <div class="tip-foot">${esc(t('busy.one'))}</div>`;
   },
@@ -2216,6 +2217,12 @@ function runReport(notesMd = '') {
     }
     if (races.outside.length) lines.push('');
     if (!races.unstable.length && !races.always.length && !races.outside.length && races.stopped == null) lines.push('Every step passed in the rounds played. More rounds look further.', '');
+    else if (races.devServer) {
+      lines.push(
+        `This copy's front is a development server (${races.devServer}): each of its modules waited the network delay too, so a page can take tens of seconds to start in a slowed round. A step that failed while its page was still starting may be that, not a race: look for races on the built front, served at the same address.`,
+        '',
+      );
+    }
   }
 
   // A GROUP OF SUITES (`replay --tag`): which suite of it this run is, and
@@ -2877,7 +2884,9 @@ function renderRaces() {
         : changedRounds.size
           ? tn('races.none_changed', changedRounds.size)
           : tn('races.none', f.rounds.length);
-    found = `<div class="found"><span class="rounds">${chips}</span><span class="verdict">${esc(verdict)}</span></div>${rows.length ? `<ul>${rows.join('')}</ul>` : ''}`;
+    // A development server's front (devserver.mjs): a failure may be its page still starting.
+    const dev = f.devServer && rows.length ? `<p class="dev">${icon('alert', 'sm')}${esc(t('races.dev_server', { server: f.devServer }))}</p>` : '';
+    found = `<div class="found"><span class="rounds">${chips}</span><span class="verdict">${esc(verdict)}</span></div>${rows.length ? `<ul>${rows.join('')}</ul>` : ''}${dev}`;
   } else if (c.group) found = `<div class="found"><span class="verdict faint">${esc(t('races.searching'))}</span></div>`;
   const html = `<div class="head">${icon('dice', 'sm')}<span class="what">${esc(head)}</span>${people}</div>${found}`;
   box.hidden = false;

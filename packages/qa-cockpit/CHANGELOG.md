@@ -1,5 +1,30 @@
 # Changelog
 
+## Unreleased
+
+- **One lock per stack, whichever checkout drives it.** Each project's
+  lock lived in its own `<out>`. Two checkouts of one project, such as git
+  worktrees each with its own `<out>`, drive one stack, and neither saw the
+  other's lock. In one project, two agents' runs met on one database that
+  way. The lock now lives in a folder of the machine's, `~/.qa-cockpit/locks`
+  (or `QA_LOCK_DIR`), one per stack: a compose project by its name, a
+  process stack by its address. Another port is another stack, so a copy
+  on its own ports keeps its own lock. A stack of the project's own making
+  keeps its lock in `<out>`, unless the config gives it a `stack.lockKey`.
+  A refusal, `lock`, `lock --json` (`where`, `file`) and the cockpit's
+  «In use» name the folder the lock was taken from when it is another.
+  Update every checkout together: one on 0.18 and one on 0.19 do not see
+  each other's lock.
+- **A race search on a development server says so.** `--chaos` slows a
+  person's every request, and a development server (Vite, Next.js,
+  webpack) sends its code as hundreds of modules, each a request. In one
+  project, a page took 28 s to start at +800 ms, and a step failed on its
+  own 15 s wait. The search reported that as a possible race. A round now
+  notes the development server it saw. When steps failed, the terminal, the
+  cockpit and the report say that a page still starting may be the cause,
+  and that races are looked for on the built front. The skill says so
+  before a search.
+
 ## 0.18.0 (2026-12-14)
 
 - **A stale recording is not replayed unless someone asks to review it.

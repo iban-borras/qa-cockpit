@@ -9,7 +9,7 @@ import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { newRecordingPath, recordingOf, resolveConfig, setupOf, shown } from './config.mjs';
 import { depsStale, installDeps, packageManager, playwrightCli as playwrightCliOf } from './deps.mjs';
-import { acquireLock, breakLock, lockFileOf, readLock, StackBusy } from './lock.mjs';
+import { acquireLock, breakLock, elsewhere, lockFileOf, readLock, StackBusy } from './lock.mjs';
 import { noteData, readData, staleFor, staleLine } from './stackdata.mjs';
 import { langSaid } from './languages.mjs';
 import { checkRecording, coverage, decide, listSuites, recordPass, stampRecording, suiteHeader } from './suites.mjs';
@@ -103,7 +103,7 @@ export async function runCli(rawConfig, argv) {
   // tells «in use» from «it broke».
   function holdStack(what) {
     try {
-      const lock = acquireLock(LOCK, what, { cli: CLI });
+      const lock = acquireLock(LOCK, what, { cli: CLI, where: P.project });
       process.env.QA_LOCK = lock.token;
       return lock.who;
     } catch (e) {
@@ -130,7 +130,7 @@ export async function runCli(rawConfig, argv) {
       if (!held || ownLock(held) || Date.now() >= until) return held;
       if (!quiet && told !== held.token) {
         told = held.token;
-        console.error(`Waiting for the stack: ${held.who} runs «${held.command}» (pid ${held.pid})...`);
+        console.error(`Waiting for the stack: ${held.who} runs «${held.command}» (pid ${held.pid}${elsewhere(held, P.project)})...`);
       }
       await new Promise((r) => setTimeout(r, 1000));
     }
@@ -838,7 +838,7 @@ export async function runCli(rawConfig, argv) {
       delete process.env.QA_CHAOS_LOG;
       const seen = readRound(log);
       previous = code ? 'failed' : 'passed';
-      rounds.push({ round, seed, status: previous, run: cockpitRun(), people: Object.keys(seen.people).length ? seen.people : profiles, steps: seen.steps, tests: seen.tests });
+      rounds.push({ round, seed, status: previous, run: cockpitRun(), people: Object.keys(seen.people).length ? seen.people : profiles, steps: seen.steps, tests: seen.tests, devServer: seen.devServer });
       console.log(`\nRound ${round} of ${n}${seed === null ? ', as it is' : `, seed ${seed}`}: ${previous}.`);
       if (seed === null && code) {
         stopped = 0;
@@ -937,7 +937,12 @@ export async function runCli(rawConfig, argv) {
       console.log(`  Round ${c.round} (seed ${c.seed}) passed, and changed from round 0: ${c.steps.slice(0, 4).map((x) => stepName(x.test, x.step)).join('; ')}${c.steps.length > 4 ? '; …' : ''} (${CLI} changes ${r.run}).`);
     }
     if (!failed.length && found.stopped === null) console.log('  Every step passed in the rounds played. More rounds look further.');
+    if (found.devServer && failed.length) console.log(`  ${devServerLine(found.devServer)}`);
   }
+
+  /** A search on a development server's front: what a failure there may be instead of a race. */
+  const devServerLine = (server) =>
+    `This copy's front is a development server (${server}): each of its modules waited the network delay too, so a page can take tens of seconds to start in a slowed round. A step that failed while its page was still starting may be that, not a race: look for races on the built front, served at the same address.`;
 
   const ctx = { config, holdStack, clearSavedSessions, waitHealthy: () => waitHealthy(config), log: (...a) => console.log(...a) };
   const STACK = config.stack.name;
@@ -2018,7 +2023,8 @@ export async function runCli(rawConfig, argv) {
     // BUSY in use. Said only in words, a chain went on with «In use» (found
     // in CritKeep: `lock && <save a file>` saved under somebody's run, and
     // the hot reload broke it, three times). `--wait [--timeout <s>]`:
-    // until it is free. `--json`: { free, yours, who, command, since, pid }.
+    // until it is free. `--json`: { free, yours, who, command, since, pid, where, file }: where, the
+    // folder it was taken from; file, the stack's lock (lock.mjs).
     async lock() {
       const json = rest.includes('--json');
       const wait = rest.includes('--wait');
@@ -2027,12 +2033,12 @@ export async function runCli(rawConfig, argv) {
       if (wait && held && !ownLock(held)) held = await waitForStack(limit, json);
       const yours = ownLock(held);
       if (json) {
-        console.log(JSON.stringify({ free: !held, yours, who: held?.who ?? null, command: held?.command ?? null, since: held?.since ?? null, pid: held?.pid ?? null }));
+        console.log(JSON.stringify({ free: !held, yours, who: held?.who ?? null, command: held?.command ?? null, since: held?.since ?? null, pid: held?.pid ?? null, where: held?.where ?? null, file: LOCK }));
       } else if (!held) console.log('The stack is free.');
       else if (yours) console.log(`Yours: ${held.who} holds it for «${held.command}» (pid ${held.pid}), and QA_LOCK hands it to this command.`);
       else {
         console.log(
-          `In use: ${held.who} runs «${held.command}» since ${new Date(held.since).toLocaleString()} (pid ${held.pid}).` +
+          `In use: ${held.who} runs «${held.command}» since ${new Date(held.since).toLocaleString()} (pid ${held.pid}${elsewhere(held, P.project)}).` +
             (wait ? ` Still, after ${limit} s.` : ''),
         );
       }
@@ -2075,7 +2081,7 @@ export async function runCli(rawConfig, argv) {
       const until = opts.limit ? Date.now() + opts.limit * 1000 : Infinity;
       for (;;) {
         try {
-          lock = acquireLock(LOCK, what, { cli: CLI, ...(opts.who ? { who: opts.who } : {}) });
+          lock = acquireLock(LOCK, what, { cli: CLI, where: P.project, ...(opts.who ? { who: opts.who } : {}) });
           break;
         } catch (e) {
           if (!(e instanceof StackBusy)) throw e;
@@ -2114,7 +2120,7 @@ export async function runCli(rawConfig, argv) {
 
     async unlock() {
       const was = breakLock(LOCK);
-      console.log(was ? `Removed the lock of ${was.who} («${was.command}», pid ${was.pid}).` : 'There was no lock.');
+      console.log(was ? `Removed the lock of ${was.who} («${was.command}», pid ${was.pid}${elsewhere(was, P.project)}).` : 'There was no lock.');
     },
 
     async help() {
@@ -2193,7 +2199,8 @@ export async function runCli(rawConfig, argv) {
   video script <suite>              a first video script from the suite
   video voices <suite>              its narration spoken by this system's own voice (--list)
   video check      what a video needs from this machine (ffmpeg, Chromium)
-  lock             who holds the stack: one run at a time (QA_WHO names you); exit
+  lock             who holds the stack: one run at a time (QA_WHO names you), the
+                   same lock from every checkout of the project (git worktrees); exit
                    code 0 free, 3 in use (--wait [--timeout <s>]: until free; --json)
   hold [--wait] -- <command...>   run a command of yours with the stack held, as a
                    run holds it (saving code a hot reload serves); 3 when in use

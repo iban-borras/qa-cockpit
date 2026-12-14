@@ -26,13 +26,14 @@ without a person beside it.
 | `src/languages.mjs`, `src/languages-check.mjs` | `replay --languages`: a step's screen in the app's other languages, changed by the config's `languages.switchTo`, and what no longer fits; `languages check`, that change tried on one screen |
 | `src/realtime.mjs` | `replay --realtime`: each person's actions, what their page sent and was sent, and their screen's changes, on the browser's clock; the hand-off a step ends with |
 | `src/changes.mjs` | `replay --changes`, `changes`: a run compared with an earlier green one (or a race round with its round 0), step by step: photos in the project's Chromium (regions, what moved, what was taken out), requests, page errors |
-| `src/chaos.mjs` | `replay --chaos`: each person slowed by a round's seed (network, pushes, CPU), `together`, each round's steps noted, and the rounds compared; the CLI plays the rounds (`searchRaces`), the cockpit makes each a run |
+| `src/chaos.mjs` | `replay --chaos`: each person slowed by a round's seed (network, pushes, CPU), `together`, each round's steps noted (and a development server's front, `devserver.mjs`), and the rounds compared; the CLI plays the rounds (`searchRaces`), the cockpit makes each a run |
+| `src/devserver.mjs` | a front served by a development server (Vite, Next.js, webpack), told by a request's address: for the network report and a search for races |
 | `src/devices.mjs` | a person's device, from Playwright's profiles or the project's own sizes, and their own context options; the device a suite gives each person, for the sessions it signs in |
 | `src/deps.mjs` | the project's package manager: which one, whether `node_modules` match its lockfile, how to heal them |
 | `src/suites.mjs` | the Markdown suites: their cast, their hash, `decide` |
 | `src/options.mjs` | the run options, the cockpit's (`<out>/cockpit/options.json`): what its run button plays with, changed by a page or an agent (`qa-cockpit options`, `/api/options`) and seen by every page |
 | `src/compose.mjs`, `src/process.mjs` | the two stacks a project can use (`process-launcher.mjs`: on Windows, the one-process stack's parent, so it opens no window and its output reaches the log) |
-| `src/lock.mjs` | one run at a time, and who holds the stack (`lock` and `hold` in `cli.mjs`: its exit code, a command held with it) |
+| `src/lock.mjs` | one run at a time, and who holds the stack (`lock` and `hold` in `cli.mjs`: its exit code, a command held with it); one lock per stack on the machine (`lockFileOf`: the compose project, a process stack's address, or `stack.lockKey`), shared by every checkout of the project |
 | `src/stackdata.mjs` | what the stack's data is now: the setup of which suite, or spent by a replay |
 | `src/tags.mjs` | the suites' tags (`<suites>/tags.json`): groups of suites that `replay --tag` plays one after another (cli.mjs, replayGroup; the server's group/next and group/end) |
 | `src/detach.mjs`, `src/desktop.mjs` | `cockpit --detach`: the cockpit started for a person, on their desktop, outliving whoever asked |

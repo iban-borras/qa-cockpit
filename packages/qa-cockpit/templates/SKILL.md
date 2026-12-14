@@ -27,7 +27,12 @@ in the cockpit.
    too, and 1 means it broke). Read the code, not the words. If somebody
    holds it, wait for their run to end: `lock --wait --timeout 600`. Never
    `unlock` a lock whose holder is alive unless the person you work for
-   says so.
+   says so. The lock is the stack's, not the folder's: every checkout of
+   the project (a git worktree of yours, another agent's) that drives the
+   same compose project, or the same address for a process stack, sees
+   the same lock, and a refusal names the folder it was taken from. A
+   stack of the project's own making keeps its lock in `<out>` unless the
+   config gives it a `stack.lockKey`.
 2. **Say who you are:** set `QA_WHO` (`Claude`, `ci`, ...) in the
    environment of every command, so a refusal or the cockpit names you.
 3. **Is the cockpit up?** `curl -s http://localhost:<port>/api/state` (the
@@ -770,6 +775,14 @@ it cannot take. With the
 cockpit, each round is also compared with round 0 (as `--changes` does): a
 round that passed and still changed (a message twice, a call more, an
 error in the console) is a near miss, said apart and marked in orange.
+
+**Look for races on the built front**, served at the same address, as for
+a measure of the network. A development server (Vite, Next.js, webpack)
+sends its code as hundreds of modules, and each waits the person's network
+delay too: a page can take tens of seconds to start in a slowed round (in
+one project, 212 modules and 28 s at +800 ms), and a step that waits for
+it fails on its own timeout, not on a race. When a search sees one, its
+summary says so in the terminal, the cockpit and the report.
 
 1. **A seed plays its round again**: `replay <suite> --chaos-seed <n>`, from
    fresh data, each person slowed the same way. It takes any look, so

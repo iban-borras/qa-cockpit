@@ -136,7 +136,8 @@ unattended runs. Update existing copies of `qa/SKILL.md` from the
     German, Hindi, Italian, Japanese, Polish, Portuguese (Brazil), Russian,
     Spanish, Turkish and Ukrainian; the browser's, until you pick another.
 - **One run at a time.** A lock names who holds the stack («Claude runs
-  replay chat since 10:42»). Runs launched from any terminal are followed
+  replay chat since 10:42»), the same lock from every checkout of the
+  project that drives that stack (git worktrees too). Runs launched from any terminal are followed
   live as if the cockpit had started them, and the page goes to their
   suite while nobody is using it. `lock` says it in its exit code too (0
   free, 3 in use; `--wait`, `--json`), and `hold -- <command>` holds the
