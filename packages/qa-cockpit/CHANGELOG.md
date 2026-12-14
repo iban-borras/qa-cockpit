@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.20.1 (2026-12-14)
 
 - **On a narrow screen, a card is as wide as the table again.** In 0.20.0,
   a narrow but tall window fitted its one column of cards to its height
