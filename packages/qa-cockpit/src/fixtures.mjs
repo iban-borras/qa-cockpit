@@ -106,8 +106,8 @@ export function cockpitFixtures(base, rawConfig) {
       // For `qa-cockpit video` (video/capture.mjs): the page's own frames,
       // which the cockpit's live view then shares: two screencasts on one
       // page starve each other. Only in the tests the video shows.
-      await video.startCapture(id, page, device, (frame) => cockpit.liveFrame(id, frame), testInfo.title);
-      if (video.capturing(page)) cockpit.sharedFrames(id);
+      await video.startCapture(id, page, device, (frame, metadata) => cockpit.liveFrame(page, frame, metadata), testInfo.title);
+      if (video.capturing(page)) await cockpit.sharedFrames(page);
       try {
         await use(page);
       } finally {

@@ -1111,11 +1111,12 @@ test('T1 · Bob sees Alice\'s message', async ({ alice, bob }) => {
 - **A capture of your own** (clips filmed with the page's screencast, CDP
   `Page.startScreencast`) lends its frames to the cockpit's live view,
   or the two screencasts on one page starve each other of frames whenever
-  somebody watches. When it starts, `await cockpit.sharedFrames('alice')`
+  somebody watches. When it starts, `await cockpit.sharedFrames(page)`
   (the live view's own screencast stops). Pass each frame on with
-  `cockpit.liveFrame('alice', frame.data, frame.metadata)`. When it ends,
-  `cockpit.ownFrames('alice')` gives the live view its own again (same
-  `qa-cockpit/worker` import).
+  `cockpit.liveFrame(page, frame.data, frame.metadata)`. When it ends,
+  `cockpit.ownFrames(page)` gives the live view its own again (same
+  `qa-cockpit/worker` import). Each takes the page filmed, or the
+  person's name (`'alice'`) for the page she is on now.
 - When you cannot tell when to act, wait for the text the suite quotes,
   never for time.
 

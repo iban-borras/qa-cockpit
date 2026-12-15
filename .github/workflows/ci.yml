@@ -109,6 +109,9 @@ jobs:
       - name: Review a run in Chromium
         run: node --test cockpit.test.mjs
 
+      - name: A capture lends its frames to the live view
+        run: node --test lending.test.mjs
+
       - uses: actions/upload-artifact@v7
         if: failure()
         with:

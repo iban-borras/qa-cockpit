@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+- **A capture lends its frames by its page too.** `sharedFrames`,
+  `liveFrame` and `ownFrames` from `qa-cockpit/worker` took a person's
+  name. A project's capture code has the page it films, and had to be
+  given the name as well. Each now takes the page as well as the name.
+  By the page, the frames are that page's, whoever plays on it: a capture
+  of a page the person has left for a tab the app opened no longer shows
+  on the live view, which shows the tab. When the tab closes, the live
+  view shows the page's last frame at once. QA Cockpit's own video capture
+  lends its frames by its page now.
+- **A note pinned on the live view during a video run knows where the
+  page was.** The video's capture passed its frames to the live view
+  without their metadata, so a live picture held during `qa-cockpit
+  video` had no scroll or window, and its note followed into later runs
+  as if the page had not been scrolled. The capture now passes both on.
+
 ## 0.20.1 (2026-12-14)
 
 - **On a narrow screen, a card is as wide as the table again.** In 0.20.0,

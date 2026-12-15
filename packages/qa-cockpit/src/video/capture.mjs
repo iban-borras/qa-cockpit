@@ -129,7 +129,7 @@ async function loaded(page) {
  * @param {string} id the person
  * @param {any} page their page, new and still blank
  * @param {{ name?: string, context?: any }} device
- * @param {(jpegBase64: string) => void} [onFrame] each frame, for the cockpit's live view
+ * @param {(jpegBase64: string, metadata: any) => void} [onFrame] each frame and its metadata (where the page was scrolled to, its window), for the cockpit's live view
  * @param {string} [testTitle] the test the page plays in: nothing is captured for one the video does not show
  */
 export async function startCapture(id, page, device, onFrame, testTitle = '') {
@@ -185,7 +185,7 @@ export async function startCapture(id, page, device, onFrame, testTitle = '') {
         .finally(() => c.writes.delete(write));
       c.writes.add(write);
       c.frames += 1;
-      onFrame?.(data);
+      onFrame?.(data, metadata);
     });
     const dpr = device?.context?.deviceScaleFactor ?? 1;
     // Asked at the device's pixels; Chromium answers in CSS pixels anyway,

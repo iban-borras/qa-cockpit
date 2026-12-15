@@ -22,7 +22,7 @@ node --test
 cd ../../examples/two-person-chat/qa
 npm ci
 npx --no-install playwright install chromium
-node --test cockpit.test.mjs
+node --test cockpit.test.mjs lending.test.mjs
 npx --no-install qa-cockpit up
 npx --no-install qa-cockpit setup chat
 npx --no-install qa-cockpit replay chat
@@ -31,8 +31,9 @@ npx --no-install qa-cockpit replay chat --chaos-seed 127 -g T1
 npx --no-install qa-cockpit down
 ```
 
-The browser test runs both suites on a private copy and prints its path
-on failure. The manual commands use the example's own ports and reset
+The first browser test runs both suites on a private copy and prints its
+path on failure. The second lends a capture's frames to the live view of a
+stand-in cockpit. The manual commands use the example's own ports and reset
 its demo data. For a live view, run `npx --no-install qa-cockpit cockpit`
 in another terminal in the same folder. Say what you checked in the pull
 request.

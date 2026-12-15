@@ -1002,6 +1002,12 @@ async function moveOn(from, to) {
   to.console.push(...from.console.splice(0));
   to.reloads.push(...from.reloads.splice(0));
   await stopLive(from);
+  // Back on a page a capture films, while somebody watches: its last frame
+  // at once, not the tab's until the page paints again.
+  if (to.shared && to.watched && to.lastShared) {
+    to.latest = to.lastShared;
+    sendLive(to.actor, to);
+  }
 }
 
 /**
@@ -1101,15 +1107,26 @@ async function startLive(actor, entry) {
 }
 
 /**
+ * The page a capture films (sharedFrames, liveFrame, ownFrames): by the
+ * person's name, their page now; by the page itself, that page's, whoever
+ * plays on it. A capture's code that has the page and not the name passes
+ * the page.
+ * @param {string | import('@playwright/test').Page} who
+ */
+function filmed(who) {
+  return typeof who === 'string' ? pages.get(who) : entries.get(who);
+}
+
+/**
  * This person's frames come from a capture of the page: a video's
  * (fixtures.mjs), or a project's own, filming its clips with the page's
  * screencast. The live view shows that capture's frames (liveFrame) and
  * takes no screencast of its own: two on one page starve each other of
  * frames. One already going stops. `ownFrames` gives it back.
- * @param {string} actor
+ * @param {string | import('@playwright/test').Page} who the person, or the page filmed
  */
-export async function sharedFrames(actor) {
-  const entry = pages.get(actor);
+export async function sharedFrames(who) {
+  const entry = filmed(who);
   if (!entry) return;
   entry.shared = true;
   if (entry.cdp) {
@@ -1119,10 +1136,13 @@ export async function sharedFrames(actor) {
   }
 }
 
-/** The capture is over: the live view takes its own screencast again,
- *  when somebody watches (pollWatch). */
-export function ownFrames(actor) {
-  const entry = pages.get(actor);
+/**
+ * The capture is over: the live view takes its own screencast again,
+ * when somebody watches (pollWatch).
+ * @param {string | import('@playwright/test').Page} who the person, or the page filmed
+ */
+export function ownFrames(who) {
+  const entry = filmed(who);
   if (!entry) return;
   entry.shared = false;
   entry.watched = false;
@@ -1134,20 +1154,22 @@ export function ownFrames(actor) {
  * gives it), the live view's while somebody watches; its `metadata` too,
  * when there is one, for a note pinned on it (where the page was scrolled
  * to, its window).
- * @param {string} actor
+ * @param {string | import('@playwright/test').Page} who the person, or the page filmed
  * @param {string} frame
  * @param {any} [metadata]
  */
-export function liveFrame(actor, frame, metadata) {
-  const entry = pages.get(actor);
+export function liveFrame(who, frame, metadata) {
+  const entry = filmed(who);
   if (!entry) return;
   entry.lastShared = frame;
-  if (!entry.watched) return;
+  // A page the person has left for a tab the app opened: the live view
+  // shows the tab. Its last frame is kept for when they are back.
+  if (!entry.watched || pages.get(entry.actor) !== entry) return;
   entry.latest = frame;
   entry.latestMeta = metadata;
   const wait = LIVE_INTERVAL_MS - (Date.now() - entry.lastSent);
-  if (wait <= 0) sendLive(actor, entry);
-  else if (!entry.timer) entry.timer = setTimeout(() => sendLive(actor, entry), wait);
+  if (wait <= 0) sendLive(entry.actor, entry);
+  else if (!entry.timer) entry.timer = setTimeout(() => sendLive(entry.actor, entry), wait);
 }
 
 function sendLive(actor, entry) {
