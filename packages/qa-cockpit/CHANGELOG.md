@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.21.0 (2026-12-15)
 
 - **A capture lends its frames by its page too.** `sharedFrames`,
   `liveFrame` and `ownFrames` from `qa-cockpit/worker` took a person's
