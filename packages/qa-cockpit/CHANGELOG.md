@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.22.0 (2026-12-30)
 
 - **The list of suites says which have notes to verify.** An agent marks
   a note it fixed «to verify», and the note waits for a person to look.
