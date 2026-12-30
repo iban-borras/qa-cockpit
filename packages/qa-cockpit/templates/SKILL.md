@@ -422,6 +422,8 @@ to act on them:
    suite and GENERATE. Then say so under the note, and it goes to the
    person to look at:
    `npx qa-cockpit notes verify <id> "Fixed in the app: <what changed>" --by "<you> (<model>)"`.
+   The cockpit's list of suites then marks the suite «1 to verify», and
+   picking it shows a run where the person can look and close it.
    Not sure what it means? Ask under it instead, and leave it open:
    `npx qa-cockpit notes reply <id> "<your question>" --by "<you> (<model>)"`.
    In your answer too, note by note: app or suite, and what changed.

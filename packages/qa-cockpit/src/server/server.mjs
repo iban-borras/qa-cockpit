@@ -27,7 +27,7 @@ import { recordingOf, shown } from '../config.mjs';
 import { acquireLock, isAlive, lockFileOf, readLock, StackBusy } from '../lock.mjs';
 import { coverage, listSuites, recordingHash, recordingTests, stampRecording, suiteHash, testId } from '../suites.mjs';
 import { deviceFor, deviceLabel } from '../devices.mjs';
-import { carriedInto, cleanNote, isPending, notesMarkdown, pinnedFileOf, pinnedSeqs, readNotes, readRunFiles, reportSaid, said, writeNotes } from '../notes.mjs';
+import { FOLLOW_SINCE, carriedInto, cleanNote, isPending, notesMarkdown, pinnedFileOf, pinnedSeqs, readNotes, readRunFiles, reportSaid, reviewTally, said, writeNotes } from '../notes.mjs';
 import { noteData, readData } from '../stackdata.mjs';
 import { desktopOf } from '../desktop.mjs';
 import { playRun } from '../play.mjs';
@@ -409,8 +409,11 @@ function changesCount(id) {
 
 function runsIndex() {
   return listRuns().map((id) => {
-    const notes = noteCount(path.join(COCKPIT_DIR, id));
-    if (run && run.id === id) return { ...summary(run), notes, changes: changesCount(id) };
+    const all = readNotes(path.join(COCKPIT_DIR, id));
+    const notes = all.filter(isPending).length;
+    // What the list of suites shows: notes to review, and open (notes.mjs).
+    const review = reviewTally(all);
+    if (run && run.id === id) return { ...summary(run), notes, review, changes: changesCount(id) };
     try {
       const meta = JSON.parse(fs.readFileSync(path.join(COCKPIT_DIR, id, 'run.json'), 'utf8'));
       return {
@@ -425,6 +428,7 @@ function runsIndex() {
         status: meta.status === 'running' ? 'interrupted' : meta.status,
         tally: tallyOf(meta),
         notes,
+        review,
         looks: meta.looks ?? null,
         // A report from «Play as»: its note, state and thread, shown with it.
         ...(meta.kind === 'play' ? { play: meta.play ?? null } : {}),
@@ -1792,6 +1796,10 @@ function state() {
     recordingExt: CFG.suiteFormat.extensions[0],
     setupExt: CFG.suiteFormat.setupExtensions[0],
     reportNotes: CFG.report.notes,
+    // Notes pinned before it, and untouched since, are left out of what the
+    // suites have to review (notes.mjs, isCurrent): the page counts as the
+    // server does.
+    followSince: FOLLOW_SINCE,
     // What the stack's data is now (stackdata.mjs): the Replay button asks
     // before a replay that would not find its suite's setup.
     data: readData(CFG),

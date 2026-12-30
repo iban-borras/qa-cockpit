@@ -265,6 +265,24 @@ export function notesTally(notes) {
 // earlier notes (hundreds, in CritKeep) would bury the runs after them.
 export const FOLLOW_SINCE = '2026-11-21';
 
+/** A note that still says something: pinned since FOLLOW_SINCE, or one
+ *  older that somebody answered or gave a state since (a thread is only
+ *  possible since then). In CritKeep, 279 older notes were open and
+ *  untouched, and 11 an agent had marked to verify. */
+export const isCurrent = (n) => String(n.createdAt ?? '') >= FOLLOW_SINCE || Boolean(n.thread?.length);
+
+/**
+ * What a run's notes leave, and to whom, for the list of suites (server.mjs,
+ * runsIndex): `verify`, fixed by an agent and waiting for a person to look
+ * and close; `open`, the agent's to act on. Only the notes that still say
+ * something (isCurrent).
+ * @param {Note[]} notes
+ */
+export function reviewTally(notes) {
+  const recent = notes.filter((n) => isPending(n) && isCurrent(n));
+  return { verify: recent.filter((n) => n.state === 'verify').length, open: recent.filter((n) => !n.state).length };
+}
+
 /** Each photo of a run by its place in the suite (see above): `keyOf`
  *  seq -> key, `frameOf` key -> photo. */
 export function photoKeys(frames) {

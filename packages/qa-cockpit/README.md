@@ -129,7 +129,8 @@ unattended runs. Update existing copies of `qa/SKILL.md` from the
     open, to verify, resolved or dismissed, and a closed one stays on its
     photo as a record. An open note follows into the later runs of its
     suite, on the same photo, where a fix is checked and the note opened
-    where it was pinned;
+    where it was pinned. The list of suites marks the ones with notes to
+    verify, and can show only those;
   - Playwright's trace viewer;
   - a Markdown report of the whole run, written for a model to read;
   - in fourteen languages: Catalan, Chinese (simplified), English, French,

@@ -148,6 +148,21 @@ test('a chat followed by the cockpit, reviewed and played again', async (t) => {
   const changes = JSON.parse(fs.readFileSync(path.join(out, 'cockpit', latest.id, 'changes.json'), 'utf8'));
   assert.ok(changes.steps.some((step) => step.actor === 'bob' && step.photo?.regions.length));
   assert.match(await cli('notes', latest.id), /Check the live message/);
+  // An agent says the note is fixed: the suite has a note to verify, in the
+  // list of suites and on its panel, and the filter shows only it.
+  const [pinned] = JSON.parse(fs.readFileSync(notes, 'utf8')).notes;
+  await cli('notes', 'verify', pinned.id, 'The message shows at once now');
+  assert.deepEqual((await state()).runs.find((r) => r.id === first.id).review, { verify: 1, open: 0 });
+  await page.reload();
+  await page.locator('#pickerBtn').click();
+  await until(() => page.locator('#pickerList [data-name="chat"] .chip.review').isVisible());
+  assert.equal(await page.locator('#pickerList [data-name="chat"] .chip.review').innerText(), '1 to verify');
+  assert.equal(await page.locator('#pickerList [data-name="two-languages"] .chip.review').count(), 0);
+  await page.locator('#pickerReviewBtn').click();
+  assert.deepEqual(await page.locator('#pickerList .picker-item').evaluateAll((items) => items.map((i) => i.dataset.name)), ['chat']);
+  await page.locator('#pickerReviewBtn').click();
+  await page.locator('#pickerList [data-name="chat"]').click();
+  assert.equal(await page.locator('#suiteStatus .chip.review').innerText(), '1 to verify');
   assert.equal((await action('stamp')).code, 'stale');
   assert.match(await cli('decide', 'chat'), /^GENERATE/);
 

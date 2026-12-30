@@ -359,6 +359,46 @@ function tagsOf(s, { running: withRunning = false } = {}) {
 const suiteOf = (name) => S.state?.suites.find((s) => s.name === name) ?? null;
 const runsOf = (name) => (S.state?.runs ?? []).filter((r) => r.suite === name);
 
+// NOTES TO REVIEW, by suite (notes.mjs, reviewTally): the notes an agent
+// says are fixed, waiting for a person to look and close them, and those
+// still open, the agent's to act on. A report from «Play as» counts as one
+// note. Only the notes that still say something (notes.mjs, isCurrent):
+// pinned since notes could be closed (followSince), or answered since; the
+// older ones untouched would mark most suites.
+const recentNote = (n) => String(n.createdAt ?? '') >= (S.state?.followSince ?? '') || Boolean(n.thread?.length);
+const NOT_PENDING = new Set(['resolved', 'dismissed']);
+/** A run's notes left to whom: `verify`, a person's to look at; `open`, the agent's. */
+function reviewOfRun(r) {
+  const v = { verify: r.review?.verify ?? 0, open: r.review?.open ?? 0 };
+  const p = r.kind === 'play' ? r.play : null;
+  if (p && !NOT_PENDING.has(p.state) && (String(r.startedAt ?? '') >= (S.state?.followSince ?? '') || p.thread?.length)) v[p.state === 'verify' ? 'verify' : 'open'] += 1;
+  return v;
+}
+/** Every run of a suite together, and when the newest run with notes to review began. */
+function reviewOf(name) {
+  const v = { verify: 0, open: 0, last: '' };
+  for (const r of runsOf(name)) {
+    const x = reviewOfRun(r);
+    v.verify += x.verify;
+    v.open += x.open;
+    if (x.verify && !v.last) v.last = r.startedAt ?? r.id;
+  }
+  return v;
+}
+/** A notes' tally as the server makes it (notes.mjs, reviewTally), for a run whose notes changed. */
+function reviewTallyOf(notes) {
+  const recent = notes.filter((n) => n.text.trim() && !NOT_PENDING.has(n.state) && recentNote(n));
+  return { verify: recent.filter((n) => n.state === 'verify').length, open: recent.filter((n) => !n.state).length };
+}
+/** What a suite has to review, as chips: a person's to look at first, the agent's quieter. */
+function reviewChips(name) {
+  const v = reviewOf(name);
+  return [
+    v.verify ? `<span class="chip review" data-tip="${esc(t('review.verify_tip'))}">${icon('pin', 'sm')}${esc(tn('review.verify', v.verify))}</span>` : '',
+    v.open ? `<span class="chip" data-tip="${esc(t('review.open_tip'))}">${icon('pin', 'sm')}${esc(tn('review.open', v.open))}</span>` : '',
+  ].join('');
+}
+
 function kindLabel(r) {
   if (!r) return '';
   if (!r.kind) return r.label ?? r.id;
@@ -399,6 +439,25 @@ async function pickSuite(name, { followed = null } = {}) {
   if (S.ins) closeInspector();
   closePicker();
   await viewRun(runsOf(name)[0]?.id ?? null);
+  if (!followed) await toReview(name);
+}
+
+/**
+ * A suite picked with notes to review: when the run on screen shows none
+ * of them (they did not follow into it: notes.mjs, carriedInto), the newest
+ * run that has some, where they can be looked at and closed.
+ */
+async function toReview(name) {
+  if (!reviewOf(name).verify || !S.run || runStatus(S.run) === 'running') return;
+  const shown =
+    S.notes.filter((n) => kept(n) && n.state === 'verify' && recentNote(n)).length +
+    S.carried.filter((c) => c.note.state === 'verify').length +
+    (S.run.kind === 'play' && S.run.play?.state === 'verify' ? 1 : 0);
+  if (shown) return;
+  const there = runsOf(name).find((r) => reviewOfRun(r).verify);
+  if (!there || there.id === S.run.id) return;
+  S.viewRunId = there.id;
+  await viewRun(there.id);
 }
 
 function renderSuitePanel() {
@@ -406,7 +465,7 @@ function renderSuitePanel() {
   $('suitePanel').hidden = !s;
   if (!s) return;
   $('suiteTitle').textContent = s.title;
-  $('suiteStatus').innerHTML = tagsOf(s);
+  $('suiteStatus').innerHTML = tagsOf(s) + reviewChips(s.name);
   $('suiteSummary').innerHTML = inlineMd(s.summary);
   $('suiteSummary').classList.remove('open');
   cutSummary();
@@ -636,12 +695,19 @@ const pickerTag = () => (S.picker.tag ? ((S.state?.tags ?? []).find((x) => x.nam
 function pickerItems() {
   const q = S.picker.query.trim().toLowerCase();
   const tag = pickerTag();
+  const review = pickerReview();
   const all = (S.state?.suites ?? []).filter(
-    (s) => (!q || `${s.title} ${s.name} ${s.summary}`.toLowerCase().includes(q)) && (s.setup || !S.picker.hideNoSetup) && (!tag || tag.suites.includes(s.name)),
+    (s) =>
+      (!q || `${s.title} ${s.name} ${s.summary}`.toLowerCase().includes(q)) &&
+      (s.setup || !S.picker.hideNoSetup) &&
+      (!tag || tag.suites.includes(s.name)) &&
+      (!review || reviewOf(s.name).verify),
   );
-  // A tag's suites in the order its group plays them (tags.json); the rest
-  // by where they stand.
+  // A tag's suites in the order its group plays them (tags.json); those
+  // with notes to review, the newest run with some first; the rest by
+  // where they stand.
   if (tag) return all.sort((a, b) => tag.suites.indexOf(a.name) - tag.suites.indexOf(b.name));
+  if (review) return all.sort((a, b) => reviewOf(b.name).last.localeCompare(reviewOf(a.name).last));
   const byStanding = STANDING_ORDER.flatMap((st) => all.filter((s) => standing(s) === st));
   if (pickerSort() !== 'recent') return byStanding;
   // The last run first: the suites just played, a long list or not; the
@@ -657,6 +723,23 @@ function pickerItems() {
 const SORT_FROM = 6;
 const lastRunAt = (s) => runsOf(s.name)[0]?.startedAt ?? '';
 const pickerSort = () => ((S.state?.suites ?? []).length >= SORT_FROM && S.picker.sort === 'recent' ? 'recent' : 'name');
+
+// THE SUITES TO REVIEW, in the picker: a chip shows only those with notes
+// an agent says are fixed, waiting for a person to look; it is there while
+// one has some, and kept for the next visit, as a tag is.
+const suitesToReview = () => (S.state?.suites ?? []).filter((s) => reviewOf(s.name).verify).length;
+const pickerReview = () => S.picker.review && suitesToReview() > 0;
+
+function renderPickerReview() {
+  const n = suitesToReview();
+  $('pickerReview').hidden = !n;
+  const on = pickerReview();
+  const b = $('pickerReviewBtn');
+  b.classList.toggle('on', on);
+  b.setAttribute('aria-pressed', String(on));
+  b.innerHTML = `${icon('pin', 'sm')}${esc(t('picker.review'))}<span class="n">${n}</span>`;
+  b.dataset.tip = t('picker.review_tip');
+}
 
 // A TAG'S GROUP, in the picker (tags.mjs, `replay --tag`): a chip per tag
 // shows only its suites, and plays them all, one after another, each from
@@ -690,6 +773,7 @@ function renderPickerTags() {
 }
 
 function renderPicker() {
+  renderPickerReview();
   renderPickerTags();
   // «Hide the ones with no setup» only while there is one to hide: it comes
   // back, as it was left, with the next suite that has none.
@@ -704,14 +788,15 @@ function renderPicker() {
   const tag = pickerTag();
   if (tag && items.length) html += `<div class="picker-group">${esc(t('group.order'))} <span class="count">${items.length}</span></div>`;
   const sortBox = $('pickerSort');
-  sortBox.hidden = Boolean(tag) || (S.state?.suites ?? []).length < SORT_FROM;
+  const review = pickerReview();
+  sortBox.hidden = Boolean(tag) || review || (S.state?.suites ?? []).length < SORT_FROM;
   for (const b of sortBox.querySelectorAll('[data-sort]')) {
     const on = b.dataset.sort === pickerSort();
     b.classList.toggle('on', on);
     b.setAttribute('aria-pressed', String(on));
   }
   // Under a heading each: where they stand, or, last run first, played or not yet.
-  const groupOf = (s) => (pickerSort() === 'recent' ? (lastRunAt(s) ? 'recent' : 'never_run') : standing(s));
+  const groupOf = (s) => (review ? 'review' : pickerSort() === 'recent' ? (lastRunAt(s) ? 'recent' : 'never_run') : standing(s));
   items.forEach((s, i) => {
     if (!tag && groupOf(s) !== group) {
       group = groupOf(s);
@@ -729,7 +814,7 @@ function renderPicker() {
     html += `<div class="picker-item ${standing(s)}${i === S.picker.active ? ' active' : ''}" role="option" id="opt-${esc(s.name)}" data-name="${esc(s.name)}" aria-selected="${s.name === S.suite}">
       <span class="sdot ${standing(s)}"></span>
       <span>${tag ? `<span class="ord">${tag.suites.indexOf(s.name) + 1}</span>` : ''}<span class="t">${esc(s.title)}</span> <span class="slug">${esc(s.name)}</span></span>
-      <span class="tags">${tagsOf(s, { running: true })}</span>
+      <span class="tags">${tagsOf(s, { running: true })}${reviewChips(s.name)}</span>
       <span class="d">${esc(s.summary)}</span>
       <span class="m">${esc(meta)}</span>
       ${s.tags?.length ? `<span class="g">${s.tags.map((g) => `<span class="tag-mark">#${esc(g)}</span>`).join('')}</span>` : ''}
@@ -783,6 +868,13 @@ function closePicker() {
 
 $('pickerBtn').onclick = () => (S.picker.open ? closePicker() : openPicker());
 S.picker.tag = localStorageGet('pickerTag') || null;
+S.picker.review = localStorageGet('pickerReview') === '1';
+$('pickerReviewBtn').onclick = () => {
+  S.picker.review = !pickerReview();
+  localStorageSet('pickerReview', S.picker.review ? '1' : '0');
+  S.picker.active = 0;
+  renderPicker();
+};
 $('pickerTags').addEventListener('click', (e) => {
   const b = e.target.closest('[data-tag]');
   if (!b) return;
@@ -1479,7 +1571,16 @@ function runOption(x, { active, selected, prefix, ownChanges = true, deletable =
   const st = runStatus(x);
   const pins = x.id === S.run?.id ? S.notes.filter(pending).length : (x.notes ?? 0);
   const moved = ownChanges && x.changes ? x.changes.changed + x.changes.new + x.changes.gone : 0;
-  const meta = [runDuration(x), runTests(x), esc(noteCount(pins)), moved ? `<span class="chg">${esc(tn('changes.n_short', moved))}</span>` : ''].filter(Boolean).join(' · ');
+  const toLook = reviewOfRun(x).verify;
+  const meta = [
+    runDuration(x),
+    runTests(x),
+    esc(noteCount(pins)),
+    toLook ? `<span class="rv">${esc(tn('review.verify', toLook))}</span>` : '',
+    moved ? `<span class="chg">${esc(tn('changes.n_short', moved))}</span>` : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
   return `<div class="run-item${active ? ' active' : ''}" role="option" id="${prefix}-${esc(x.id)}" data-run="${esc(x.id)}" data-st="${esc(st)}" aria-selected="${selected}">
       <span class="rdot"></span>
       <span class="k"><b>${esc(runWhen(x))}</b> · ${esc(kindLabel(x))}</span>
@@ -4410,7 +4511,14 @@ async function dropNote(n) {
  *  and where its tack is: the server's copy may be a keystroke behind. */
 function mergeNotes(runId, notes) {
   const row = S.state?.runs?.find((r) => r.id === runId);
-  if (row) row.notes = notes.filter((n) => n.text.trim() && !closed(n)).length;
+  if (row) {
+    row.notes = notes.filter((n) => n.text.trim() && !closed(n)).length;
+    const review = reviewTallyOf(notes);
+    if (JSON.stringify(review) !== JSON.stringify(row.review ?? null)) {
+      row.review = review;
+      reviewMoved(row);
+    }
+  }
   if (S.run?.id !== runId) return S.runPick.open && renderRunPop();
   const counted = () =>
     S.notes
@@ -4784,10 +4892,20 @@ function renderReport() {
 }
 
 /** A report's note changed (this page, another one, an agent). */
+/** A run's notes to review changed: the lists that show them. */
+function reviewMoved(row) {
+  if (row.suite === S.suite) renderSuitePanel();
+  if (S.picker.open) renderPicker();
+}
+
 function reportChanged(runId, play) {
   if (!play) return;
   const row = S.state?.runs?.find((r) => r.id === runId);
-  if (row) row.play = play;
+  if (row) {
+    const was = row.play?.state;
+    row.play = play;
+    if (was !== play.state) reviewMoved(row);
+  }
   if (S.run?.id !== runId) return;
   S.run.play = play;
   renderReport();

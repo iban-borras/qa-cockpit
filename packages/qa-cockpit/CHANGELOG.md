@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased
+
+- **The list of suites says which have notes to verify.** An agent marks
+  a note it fixed «to verify», and the note waits for a person to look.
+  Nothing said which suites had such notes, so finding them meant opening
+  suite after suite. In one project, 85 notes waited in 11 of 84 suites.
+  Each suite in the list now shows «28 to verify», and its open notes, the
+  agent's to act on, more quietly: «2 open notes». A chip at the top of
+  the list, «To verify», shows only the suites with notes to verify, the
+  newest first. The suite's panel and the list of its runs say the same.
+  Picking such a suite shows its newest run when the notes follow into
+  it, and otherwise the newest run that has some. A report from «Play
+  as» counts as a note. Notes pinned before 0.14.0, which could not be
+  closed then, are left out of the counts, unless somebody answered one
+  or gave it a state since.
+- The row picked in a list of suites, runs or steps, and an option
+  somebody else changed, are marked by their background alone, with no
+  coloured line down the left side.
+
 ## 0.21.0 (2026-12-15)
 
 - **A capture lends its frames by its page too.** `sharedFrames`,
