@@ -453,6 +453,7 @@ export default {
   'review.open_other': '{n} otwartej notatki',
   'review.verify_tip': 'Notatki, które agent uznał za poprawione: sprawdź je i zamknij.',
   'review.open_tip': 'Notatki wciąż otwarte: zajmie się nimi agent.',
+  'review.go': 'Kliknij, aby otworzyć pierwszą.',
   'status.ready': 'Gotowa',
   'status.stale': 'Trzeba nagrać ponownie',
   'status.unstamped': 'Brak stempla',

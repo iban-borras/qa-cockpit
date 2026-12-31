@@ -417,6 +417,7 @@ export default {
   'review.open_other': '{n} open notes',
   'review.verify_tip': 'Notes an agent says are fixed: yours to look at and close.',
   'review.open_tip': 'Notes still open, for an agent to act on.',
+  'review.go': 'Click to open the first one.',
   'status.ready': 'Ready',
   'status.stale': 'Needs re-recording',
   'status.unstamped': 'Needs a stamp',

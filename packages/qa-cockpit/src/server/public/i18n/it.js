@@ -413,6 +413,7 @@ export default {
   'review.open_other': '{n} note aperte',
   'review.verify_tip': 'Note che un agente dice di aver sistemato: tocca a te guardarle e chiuderle.',
   'review.open_tip': 'Note ancora aperte: deve occuparsene un agente.',
+  'review.go': 'Fai clic per aprire la prima.',
   'status.ready': 'Pronta',
   'status.stale': 'Da registrare di nuovo',
   'status.unstamped': 'Da sigillare',

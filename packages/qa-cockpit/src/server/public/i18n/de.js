@@ -411,6 +411,7 @@ export default {
   'review.open_other': '{n} offene Notizen',
   'review.verify_tip': 'Notizen, die ein Agent als behoben meldet: Sieh sie dir an und schließe sie.',
   'review.open_tip': 'Noch offene Notizen: Ein Agent muss sie bearbeiten.',
+  'review.go': 'Klicke, um die erste zu öffnen.',
   'status.ready': 'Bereit',
   'status.stale': 'Muss neu aufgezeichnet werden',
   'status.unstamped': 'Stempel fehlt',

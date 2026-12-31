@@ -417,6 +417,7 @@ export default {
   'review.open_other': '{n} notes obertes',
   'review.verify_tip': 'Notes que un agent diu que estan arreglades: et toca mirar-les i tancar-les.',
   'review.open_tip': 'Notes encara obertes: les ha de resoldre un agent.',
+  'review.go': 'Fes-hi clic per obrir la primera.',
   'status.ready': 'Llesta',
   'status.stale': 'Cal tornar a gravar',
   'status.unstamped': 'Falta segellar-la',

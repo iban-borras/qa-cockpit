@@ -414,6 +414,7 @@ export default {
   'review.open_other': '{n} notes ouvertes',
   'review.verify_tip': 'Des notes qu’un agent dit corrigées : à vous de les regarder et de les fermer.',
   'review.open_tip': 'Notes encore ouvertes : un agent doit s’en occuper.',
+  'review.go': 'Cliquez pour ouvrir la première.',
   'status.ready': 'Prête',
   'status.stale': 'À réenregistrer',
   'status.unstamped': 'À sceller',

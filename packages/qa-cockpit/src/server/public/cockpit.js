@@ -367,11 +367,17 @@ const runsOf = (name) => (S.state?.runs ?? []).filter((r) => r.suite === name);
 // older ones untouched would mark most suites.
 const recentNote = (n) => String(n.createdAt ?? '') >= (S.state?.followSince ?? '') || Boolean(n.thread?.length);
 const NOT_PENDING = new Set(['resolved', 'dismissed']);
+/** What a run's report from «Play as» leaves, as its notes: `verify`, `open`, or nothing. */
+function reportLeft(r) {
+  const p = r.kind === 'play' ? r.play : null;
+  if (!p || NOT_PENDING.has(p.state) || !(String(r.startedAt ?? '') >= (S.state?.followSince ?? '') || p.thread?.length)) return null;
+  return p.state === 'verify' ? 'verify' : 'open';
+}
 /** A run's notes left to whom: `verify`, a person's to look at; `open`, the agent's. */
 function reviewOfRun(r) {
   const v = { verify: r.review?.verify ?? 0, open: r.review?.open ?? 0 };
-  const p = r.kind === 'play' ? r.play : null;
-  if (p && !NOT_PENDING.has(p.state) && (String(r.startedAt ?? '') >= (S.state?.followSince ?? '') || p.thread?.length)) v[p.state === 'verify' ? 'verify' : 'open'] += 1;
+  const left = reportLeft(r);
+  if (left) v[left] += 1;
   return v;
 }
 /** Every run of a suite together, and when the newest run with notes to review began. */
@@ -390,13 +396,79 @@ function reviewTallyOf(notes) {
   const recent = notes.filter((n) => n.text.trim() && !NOT_PENDING.has(n.state) && recentNote(n));
   return { verify: recent.filter((n) => n.state === 'verify').length, open: recent.filter((n) => !n.state).length };
 }
-/** What a suite has to review, as chips: a person's to look at first, the agent's quieter. */
-function reviewChips(name) {
+/** What a suite has to review, as chips: a person's to look at first, the
+ *  agent's quieter. `go`, on the suite's panel: each a button to the first
+ *  such note (openReview). */
+function reviewChips(name, { go = false } = {}) {
   const v = reviewOf(name);
-  return [
-    v.verify ? `<span class="chip review" data-tip="${esc(t('review.verify_tip'))}">${icon('pin', 'sm')}${esc(tn('review.verify', v.verify))}</span>` : '',
-    v.open ? `<span class="chip" data-tip="${esc(t('review.open_tip'))}">${icon('pin', 'sm')}${esc(tn('review.open', v.open))}</span>` : '',
-  ].join('');
+  const chip = (kind, cls, text) => {
+    const tip = go ? `${t(`review.${kind}_tip`)} ${t('review.go')}` : t(`review.${kind}_tip`);
+    const inner = `${icon('pin', 'sm')}${esc(text)}`;
+    return go
+      ? `<button class="chip${cls}" type="button" data-review="${kind}" data-tip="${esc(tip)}">${inner}</button>`
+      : `<span class="chip${cls}" data-tip="${esc(tip)}">${inner}</span>`;
+  };
+  return [v.verify ? chip('verify', ' review', tn('review.verify', v.verify)) : '', v.open ? chip('open', '', tn('review.open', v.open)) : ''].join('');
+}
+
+/** A note the chip of `kind` counts (reviewTally): to verify, or open. */
+const ofKind = (n, kind) => pending(n) && recentNote(n) && (kind === 'verify' ? n.state === 'verify' : !n.state);
+/**
+ * The notes of `kind` the run on screen shows, in its order: its own and
+ * those that follow into it, each on its photo here; then those with no
+ * photo in it (the inspector lists them atop the steps); a report from
+ * «Play as», on its own run.
+ */
+function reviewHere(kind) {
+  const shown = [
+    ...S.notes.filter((n) => ofKind(n, kind)).map((n) => ({ note: n, seq: n.seq, y: n.y })),
+    ...S.carried.filter((c) => ofKind(c.note, kind)).map((c) => ({ note: c.note, seq: c.seq, y: c.y })),
+  ].sort((a, b) => a.seq - b.seq);
+  const lost = S.carriedMissing.filter((c) => ofKind(c.note, kind)).map((c) => ({ note: c.note, lost: true }));
+  const report = S.run && reportLeft(S.run) === kind ? [{ report: true }] : [];
+  return [...shown, ...lost, ...report];
+}
+
+/**
+ * A chip of notes to review, pressed: the first such note, its person's
+ * inspector open at its photo and its post-it open; one with no photo
+ * here, where it was pinned (openOrigin). When the run on screen shows
+ * none (they are on an earlier run and do not follow into this one), the
+ * newest run that has some, and its first. Closing a note makes the next
+ * the first.
+ */
+async function openReview(kind) {
+  if (!S.suite || !S.run) return;
+  let here = reviewHere(kind);
+  if (!here.length) {
+    const there = runsOf(S.suite).find((r) => r.id !== S.run.id && reviewOfRun(r)[kind]);
+    if (!there) return;
+    S.viewRunId = there.id;
+    await viewRun(there.id);
+    here = reviewHere(kind);
+  }
+  const first = here[0];
+  if (!first) return;
+  if (first.report) return void $('reportNote').scrollIntoView({ block: 'center', behavior: 'smooth' });
+  const actor = first.note.actor;
+  openInspector(actor);
+  if (first.lost) return void openOrigin(first.note.id);
+  const i = insFrames().findIndex((f) => f.seq === first.seq);
+  if (i === -1) return;
+  insGo(i);
+  // The photo scrolled to the note, not to where the person was looking
+  // (placeOnSheet), once it has its size.
+  S.ins.placed = first.seq;
+  const img = $('insImg');
+  const src = img.getAttribute('src');
+  const show = () => {
+    if (S.ins?.actor !== actor || img.getAttribute('src') !== src) return;
+    if (!img.complete || !img.naturalHeight) return void img.addEventListener('load', show, { once: true });
+    const view = $('insView');
+    view.scrollTop = Math.max(0, (first.y / img.naturalHeight) * img.clientHeight - view.clientHeight / 2);
+    openPostit(first.note);
+  };
+  requestAnimationFrame(show);
 }
 
 function kindLabel(r) {
@@ -465,7 +537,7 @@ function renderSuitePanel() {
   $('suitePanel').hidden = !s;
   if (!s) return;
   $('suiteTitle').textContent = s.title;
-  $('suiteStatus').innerHTML = tagsOf(s) + reviewChips(s.name);
+  $('suiteStatus').innerHTML = tagsOf(s) + reviewChips(s.name, { go: true });
   $('suiteSummary').innerHTML = inlineMd(s.summary);
   $('suiteSummary').classList.remove('open');
   cutSummary();
@@ -4891,13 +4963,13 @@ function renderReport() {
   renderPostit(n, REPORT);
 }
 
-/** A report's note changed (this page, another one, an agent). */
 /** A run's notes to review changed: the lists that show them. */
 function reviewMoved(row) {
   if (row.suite === S.suite) renderSuitePanel();
   if (S.picker.open) renderPicker();
 }
 
+/** A report's note changed (this page, another one, an agent). */
 function reportChanged(runId, play) {
   if (!play) return;
   const row = S.state?.runs?.find((r) => r.id === runId);
@@ -5406,6 +5478,11 @@ function foldLabel() {
   $('suiteFold').setAttribute('aria-label', label);
 }
 $('suiteFold').innerHTML = icon('down');
+// A chip of notes to review: the first such note (openReview).
+$('suiteStatus').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-review]');
+  if (b) void openReview(b.dataset.review);
+});
 // A key of its own: the one before (`suiteFolded`) kept an unfolded panel
 // of when that was the default.
 $('suitePanel').classList.toggle('folded', localStorageGet('suiteOpen') !== '1');

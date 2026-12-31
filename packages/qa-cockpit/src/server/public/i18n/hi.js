@@ -413,6 +413,7 @@ export default {
   'review.open_other': '{n} खुले नोट',
   'review.verify_tip': 'वे नोट जिन्हें एजेंट ठीक बता चुका है: इन्हें देखकर बंद करना आपका काम है।',
   'review.open_tip': 'अभी खुले नोट: इन पर एजेंट को काम करना है।',
+  'review.go': 'पहला नोट खोलने के लिए क्लिक करें।',
   'status.ready': 'तैयार',
   'status.stale': 'दोबारा रिकॉर्ड करना होगा',
   'status.unstamped': 'मुहर बाकी',

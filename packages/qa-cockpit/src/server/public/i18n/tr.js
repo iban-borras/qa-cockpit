@@ -411,6 +411,7 @@ export default {
   'review.open_other': '{n} açık not',
   'review.verify_tip': 'Bir ajanın düzeltildi dediği notlar: bakıp kapatmak size kalıyor.',
   'review.open_tip': 'Hâlâ açık notlar: bir ajanın ilgilenmesi gerekiyor.',
+  'review.go': 'İlkini açmak için tıklayın.',
   'status.ready': 'Hazır',
   'status.stale': 'Yeniden kaydedilmesi gerekiyor',
   'status.unstamped': 'Mühür eksik',

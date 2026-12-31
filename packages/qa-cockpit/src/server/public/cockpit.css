@@ -829,6 +829,10 @@ dialog.ask p { margin: 0 0 16px; font-size: 14px; line-height: 1.5; }
    its photo; the agent's open notes stay a plain chip. */
 .chip.review { background: rgba(37, 99, 235, 0.16); color: #93c5fd; border-color: rgba(59, 130, 246, 0.5); }
 .chip svg.i.sm { width: 12px; height: 12px; margin-right: -2px; }
+/* On the suite's panel, a button to the first such note (openReview). */
+button.chip[data-review] { cursor: pointer; font-family: inherit; }
+button.chip[data-review]:hover { color: var(--text); border-color: var(--faint); }
+button.chip.review[data-review]:hover { color: #bfdbfe; background: rgba(37, 99, 235, 0.26); border-color: rgba(59, 130, 246, 0.8); }
 .picker-review { flex: none; display: flex; gap: 6px; margin: 6px 14px 2px; }
 .tag-pick.review.on { color: #bfdbfe; background: rgba(37, 99, 235, 0.2); border-color: rgba(59, 130, 246, 0.65); }
 .run-item .m .rv { color: #93c5fd; }

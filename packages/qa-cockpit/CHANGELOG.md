@@ -13,6 +13,13 @@
 - A person's card counts the notes of earlier runs that have no photo in
   the run on screen, as well as those that follow into it. «Inspect»
   lists them at the top, each opening where it was pinned.
+- **The suite's chips of notes take you to them.** «2 to verify» and «1
+  open note», on the suite's panel, are buttons now. One opens the first
+  such note: its person's inspector at its photo, with its post-it open,
+  or where it was pinned when the run on screen has no photo for it. When
+  the run on screen shows none of them, because they are on an earlier
+  run and do not follow into it, the page goes to the newest run that has
+  some first. Closing a note makes the next one the first.
 
 ## 0.22.0 (2026-12-30)
 

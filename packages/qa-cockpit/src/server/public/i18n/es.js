@@ -417,6 +417,7 @@ export default {
   'review.open_other': '{n} notas abiertas',
   'review.verify_tip': 'Notas que un agente da por arregladas: te toca mirarlas y cerrarlas.',
   'review.open_tip': 'Notas aún abiertas: las tiene que resolver un agente.',
+  'review.go': 'Haz clic para abrir la primera.',
   'status.ready': 'Lista',
   'status.stale': 'Hay que volver a grabar',
   'status.unstamped': 'Falta sellarla',

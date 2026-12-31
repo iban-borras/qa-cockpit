@@ -393,6 +393,7 @@ export default {
   'review.open_other': '未対応のメモ {n} 件',
   'review.verify_tip': 'エージェントが直したと言っているメモです。確認して閉じてください。',
   'review.open_tip': 'まだ未対応のメモです。エージェントが対応します。',
+  'review.go': 'クリックすると最初のメモを開きます。',
   'status.ready': '準備完了',
   'status.stale': 'レコーディングのやり直しが必要',
   'status.unstamped': 'スタンプ待ち',

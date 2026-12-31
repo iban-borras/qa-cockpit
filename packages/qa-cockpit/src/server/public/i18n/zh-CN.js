@@ -390,6 +390,7 @@ export default {
   'review.open_other': '{n} 条未处理批注',
   'review.verify_tip': '智能体说已修复的批注：请查看并关闭。',
   'review.open_tip': '仍未处理的批注：由智能体处理。',
+  'review.go': '点击打开第一条。',
   'status.ready': '就绪',
   'status.stale': '需要重新录制',
   'status.unstamped': '待盖章',
