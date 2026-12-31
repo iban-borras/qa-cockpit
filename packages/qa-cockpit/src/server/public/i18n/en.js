@@ -313,6 +313,7 @@ export default {
   'note.not_yet_tip': 'Still not right: open again, for the agent. Say what is missing in the reply above.',
   'note.title_old': 'Note from an earlier run · {who}',
   'note.from_run': 'From the run of {when}',
+  'note.renamed': 'This step was called «{was}» before',
   'note.see_origin': 'See where it was pinned',
   'note.tack_old': 'A note from an earlier run: click to open it',
   'note.tip_old': 'From {when}: {text}',

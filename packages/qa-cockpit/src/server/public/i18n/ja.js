@@ -294,6 +294,7 @@ export default {
   'note.not_yet_tip': 'まだ直っていない: エージェント向けに再び開きます。足りない点を上の返信に書いてください。',
   'note.title_old': '以前の実行のメモ · {who}',
   'note.from_run': '{when} の実行から',
+  'note.renamed': 'このステップは以前「{was}」という名前でした',
   'note.see_origin': '付けられた場所を見る',
   'note.tack_old': '以前の実行のメモ: クリックで開く',
   'note.tip_old': '{when}: {text}',

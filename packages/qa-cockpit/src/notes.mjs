@@ -256,11 +256,15 @@ export function notesTally(notes) {
 // nth time that step came, as changes.mjs aligns them) and, for an action's
 // photo, the same action (its kind and label, the nth such in the step: an
 // action added before it, as a new click to go back, moves its place and
-// it is still the same one; in CritKeep a note was lost so); nothing
-// else is taken for it, and a note with no such photo is said to be missing
-// rather than guessed at. A pin on or near one of the step's actions moves
-// with it: the page around a note moves between runs (in CritKeep a click
-// moved 41 px between a note's run and the latest, by the median).
+// it is still the same one; in CritKeep a note was lost so). A step whose
+// title changed is the same step when its test and person say so, and its
+// words under another number or its number under other words, and nothing
+// else could be (renamedStep): the note follows, and says the step had
+// another title. Nothing else is taken for it, and a note with no
+// such photo is said to be missing rather than guessed at. A pin on or near
+// one of the step's actions moves with it: the page around a note moves
+// between runs (in CritKeep a click moved 41 px between a note's run and
+// the latest, by the median).
 //
 // Only the notes pinned since FOLLOW_SINCE: before 0.14.0 nothing could
 // close a note but deleting it, so «open» told nothing, and a project's
@@ -315,14 +319,59 @@ export function photoKeys(frames) {
   return { keyOf, frameOf };
 }
 
+const isStepPhoto = (f) => f.kind !== 'action' && f.kind !== 'live' && f.status !== 'context';
+const STEP_NO = /^(\d+)\s+·\s*/;
+const stepNo = (step) => STEP_NO.exec(step ?? '')?.[1] ?? null;
+const stepWords = (step) => String(step ?? '').replace(STEP_NO, '');
+
+/**
+ * A step whose title changed between two runs, in the same test and of the
+ * same person: its title in the later run, or null. The same words under
+ * another number first (a step added or taken out before it moves its
+ * number). Else the same number (the «3 ·» a suite's steps start with)
+ * under other words (a recording reworded, an action added to it: «3 ·
+ * Laia, Bernat: miren» became «3 · Laia, Bernat: miren, i «Tanca»» in
+ * CritKeep, and three notes to verify showed only their old photo), when
+ * those words were not in the test before: a step moved there keeps its
+ * own. Only when it is the one such step there, and the old title is gone
+ * from the test there. Said, never quiet (followNote, `renamed`).
+ */
+function renamedStep(step, fromFrames, toFrames) {
+  const sameTest = (f) => isStepPhoto(f) && f.test === step.test;
+  const there = toFrames.filter((f) => sameTest(f) && f.actor === step.actor);
+  if (there.some((f) => f.step === step.step)) return null;
+  const one = (list) => {
+    const titles = new Set(list.map((f) => f.step));
+    return titles.size === 1 ? [...titles][0] : null;
+  };
+  const moved = there.filter((f) => stepWords(f.step) === stepWords(step.step));
+  if (moved.length) return one(moved);
+  const n = stepNo(step.step);
+  if (!n) return null;
+  const before = new Set(fromFrames.filter(sameTest).map((f) => stepWords(f.step)));
+  return one(there.filter((f) => stepNo(f.step) === n && !before.has(stepWords(f.step))));
+}
+
 /** Where a note of one run is in another: its photo there and its point,
  *  moved with the action it sits on when that action is there too; or null
- *  when the other run has no such photo. */
+ *  when the other run has no such photo. `renamed` ({was, now}): its step
+ *  is there under another title (renamedStep). */
 export function followNote(note, fromFrames, toFrames, fromKeys = photoKeys(fromFrames), toKeys = photoKeys(toFrames)) {
   const live = fromFrames.find((f) => f.seq === note.seq && f.kind === 'live');
   if (live) return followLive(note, live, toFrames);
   const key = fromKeys.keyOf.get(note.seq);
-  const there = key ? toKeys.frameOf.get(key) : null;
+  let there = key ? toKeys.frameOf.get(key) : null;
+  let renamed = null;
+  if (!there && key) {
+    // The same photo of the step under its new title: the same nth time it
+    // came and, on an action's photo, the same action in it.
+    const own = fromFrames.find((f) => f.seq === note.seq);
+    const step = own?.kind === 'action' ? fromFrames.find((f) => f.seq === own.of) : own;
+    const now = step ? renamedStep(step, fromFrames, toFrames) : null;
+    const [test, was, actor, ...rest] = key.split('\u0001');
+    there = now ? (toKeys.frameOf.get([test, now, actor, ...rest].join('\u0001')) ?? null) : null;
+    if (there) renamed = { was, now };
+  }
   if (!there) return null;
   const here = fromFrames.find((f) => f.seq === note.seq);
   const m = here ? markAt(here, note.x, note.y) : null;
@@ -333,7 +382,7 @@ export function followNote(note, fromFrames, toFrames, fromKeys = photoKeys(from
   const same = m ? (alike(drawnMarks(there))[alike(drawnMarks(here)).indexOf(m.mark)] ?? null) : null;
   const dx = same ? same.x - m.mark.x : 0;
   const dy = same ? same.y - m.mark.y : 0;
-  return { seq: there.seq, x: Math.max(0, Math.round(note.x + dx)), y: Math.max(0, Math.round(note.y + dy)), anchored: Boolean(same) };
+  return { seq: there.seq, x: Math.max(0, Math.round(note.x + dx)), y: Math.max(0, Math.round(note.y + dy)), anchored: Boolean(same), ...(renamed && { renamed }) };
 }
 
 /**
@@ -583,14 +632,16 @@ export function carriedMarkdown({ carried, missing, level = 2 }) {
     'Notes pinned on an earlier run of this suite and still to deal with (open, or to verify). Each is the',
     'note of its own run (`notes <run>` prints it whole, with its photo and the copy with the pins), and',
     'what you say under it goes there. Here it sits on the same photo: the same test, step and person',
-    '(and action). The page may have moved since: a pin on an action moves with it; any other stays where',
-    'it was on the old photo. Look at this run\'s photo before saying it holds or not.',
+    '(and action), or the step under a new title, said under the note. The page may have moved since: a',
+    'pin on an action moves with it; any other stays where it was on the old photo. Look at this run\'s',
+    'photo before saying it holds or not.',
     '',
   ];
   for (const c of carried) {
     lines.push(
       `- \`${c.note.id}\` (${STATE_WORDS[stateOf(c.note)]}): «${firstLine(c.note.text)}»`,
       `  Here on photo ${c.seq}, at x ${c.x}, y ${c.y}${c.anchored ? ' (moved with the action it is on)' : ''}. Pinned on ${where(c)}.`,
+      ...(c.renamed ? [`  Its step has another title here: «${c.renamed.now}». It was «${c.renamed.was}».`] : []),
     );
   }
   for (const m of missing) {

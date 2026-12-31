@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+- **A note follows its step when the step's title changed, and says
+  so.** A note on a step's photo followed only a step of the same title.
+  In one project, a step got a click more, «3 · Both look» became «3 ·
+  Both look, and «Close»», and three notes to verify showed only their
+  old photo, from before the fix: the person took it for not fixed. In
+  the same test and of the same person, a step is now followed by its
+  words under another number (a step added or taken out before it), or
+  else by its number under other words, when those words were not in the
+  test before, so a step that moved there is never taken for it. Only
+  when one step fits. The post-it says «This step was called «…» before»,
+  and `notes <run>` says it under the note. On an action's photo, the
+  action must be in the step too.
+
 ## 0.22.1 (2026-12-31)
 
 - **A note follows its action when another is added before it.** A note

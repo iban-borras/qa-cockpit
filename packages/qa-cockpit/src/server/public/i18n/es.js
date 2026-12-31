@@ -313,6 +313,7 @@ export default {
   'note.not_yet_tip': 'Aún no está bien: se abre otra vez, para el agente. Di qué falta en la respuesta de arriba.',
   'note.title_old': 'Nota de una pasada anterior · {who}',
   'note.from_run': 'Viene de la pasada del {when}',
+  'note.renamed': 'Este paso antes se llamaba «{was}»',
   'note.see_origin': 'Ver dónde se apuntó',
   'note.tack_old': 'Una nota de una pasada anterior: haz clic para abrirla',
   'note.tip_old': 'Del {when}: {text}',

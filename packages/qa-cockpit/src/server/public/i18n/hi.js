@@ -310,6 +310,7 @@ export default {
   'note.not_yet_tip': 'अभी ठीक नहीं: एजेंट के लिए फिर से खुलता है। ऊपर जवाब में लिखें कि क्या कमी है।',
   'note.title_old': 'पिछले रन का नोट · {who}',
   'note.from_run': '{when} के रन से',
+  'note.renamed': 'यह स्टेप पहले “{was}” कहलाता था',
   'note.see_origin': 'देखें कि यह कहाँ लगाया गया था',
   'note.tack_old': 'पिछले रन का नोट: खोलने के लिए क्लिक करें',
   'note.tip_old': '{when} से: {text}',

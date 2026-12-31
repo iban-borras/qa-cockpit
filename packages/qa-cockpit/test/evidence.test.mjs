@@ -50,6 +50,29 @@ test('an action pin moves with its button, never to a different action or person
   assert.ok(isPending(said(closed, { state: 'open' })));
 });
 
+test('a note follows its step when the title changed, and says so, never to a step that moved there', () => {
+  const step = (seq, title) => ({ test: 'T11', step: title, actor: 'bernat', seq });
+  const note = { seq: 1, x: 100, y: 200, text: 'The ending' };
+  const was = '3 · Laia, Bernat: miren';
+  const now = '3 · Laia, Bernat: miren, i «Tanca»';
+  // Its words changed, its number did not.
+  assert.deepEqual(followNote(note, [step(1, was), step(2, '4 · Fi')], [step(5, now), step(6, '4 · Fi')]), {
+    seq: 5, x: 100, y: 200, anchored: false, renamed: { was, now },
+  });
+  // A step added before it: its words, under the next number; never the new step.
+  assert.deepEqual(followNote(note, [step(1, '3 · X'), step(2, '4 · Z')], [step(5, '3 · Y'), step(6, '4 · X'), step(7, '5 · Z')]).renamed, { was: '3 · X', now: '4 · X' });
+  // Taken out, and the next one moved into its number: missing.
+  assert.equal(followNote(note, [step(1, '3 · X'), step(2, '4 · Z')], [step(5, '3 · Z')]), null);
+  // Two steps there could be it: missing.
+  assert.equal(followNote(note, [step(1, was)], [step(5, now), step(6, '3 · Laia, Bernat: tanquen')]), null);
+  // On an action's photo: the same action in the renamed step, or nothing.
+  const url = 'http://localhost/fi';
+  const act = (seq, of, label) => ({ kind: 'action', of, seq, url, marks: [{ kind: 'click', label, url, x: 50, y: 60 }] });
+  const from = [step(1, was), act(2, 1, 'Tanca')];
+  assert.deepEqual(followNote({ seq: 2, x: 51, y: 61, text: 'x' }, from, [step(5, now), act(6, 5, 'Tanca')]).renamed, { was, now });
+  assert.equal(followNote({ seq: 2, x: 51, y: 61, text: 'x' }, from, [step(5, now), act(6, 5, 'Desa')]), null);
+});
+
 test('the slow phone demo keeps its seed and separates intermittent and persistent failures', () => {
   assert.deepEqual(profileOf(127, 'alice'), { network: 0, cpu: 1, pushes: 0 });
   assert.deepEqual(profileOf(127, 'bob'), { network: 800, cpu: 1, pushes: 0 });

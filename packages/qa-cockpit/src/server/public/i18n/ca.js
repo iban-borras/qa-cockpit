@@ -313,6 +313,7 @@ export default {
   'note.not_yet_tip': "Encara no està bé: torna a obrir-la, per a l'agent. Digues què falta a la resposta de damunt.",
   'note.title_old': "Nota d'una passada anterior · {who}",
   'note.from_run': 'Ve de la passada del {when}',
+  'note.renamed': 'Aquest pas abans es deia «{was}»',
   'note.see_origin': 'Veure on es va apuntar',
   'note.tack_old': "Una nota d'una passada anterior: fes-hi clic per obrir-la",
   'note.tip_old': 'Del {when}: {text}',

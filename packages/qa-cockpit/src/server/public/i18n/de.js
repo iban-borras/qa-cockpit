@@ -310,6 +310,7 @@ export default {
   'note.not_yet_tip': 'Noch nicht richtig: wieder offen, für den Agenten. Schreib oben in die Antwort, was fehlt.',
   'note.title_old': 'Notiz aus einem früheren Lauf · {who}',
   'note.from_run': 'Aus dem Lauf vom {when}',
+  'note.renamed': 'Dieser Schritt hieß vorher „{was}“',
   'note.see_origin': 'Ansehen, wo sie gesetzt wurde',
   'note.tack_old': 'Eine Notiz aus einem früheren Lauf: klicken zum Öffnen',
   'note.tip_old': 'Vom {when}: {text}',

@@ -446,10 +446,14 @@ to act on them:
    fixed there says so in one click, «Still there», a line in its thread
    with that run's date, in their own language: the fix did not hold. A
    pin on an action moved with it; any other stays where it was, and the
-   page may have moved under it. **Not in this run** means the run played
-   its test without that photo: the step changed or is gone; say so under
-   the note, and ask the person whether it still applies. Notes pinned
-   before 0.14.0 do not follow: nothing could close a note then.
+   page may have moved under it. A step whose title changed keeps its
+   notes when its test, person and number («3 ·») are the same: «Its step
+   has another title here» says so, and the person sees it on the
+   post-it. Keep each step's number as its row's. **Not in this run**
+   means the run played its test without that photo: the step changed or
+   is gone; say so under the note, and ask the person whether it still
+   applies. Notes pinned before 0.14.0 do not follow: nothing could close
+   a note then.
 
 ## Reports from «Play as» (when a person says they made one)
 

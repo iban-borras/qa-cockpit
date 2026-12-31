@@ -4408,6 +4408,10 @@ function openPostit(n) {
     $('postitFromText').textContent = t('note.from_run', { when: when(c.from.startedAt) });
     $('postitFromWhere').textContent = $('postitFromWhere').title = `${c.from.test} › ${c.from.step}`;
   }
+  // Its step under another title here (notes.mjs, renamedStep): said, so
+  // whoever reads it knows the photo was matched by the step's number.
+  $('postitRenamed').hidden = !c?.renamed;
+  $('postitRenamed').textContent = c?.renamed ? t('note.renamed', { was: c.renamed.was }) : '';
   $('postitText').value = n.text;
   $('postitText').readOnly = Boolean(c);
   $('postitDel').hidden = Boolean(c);

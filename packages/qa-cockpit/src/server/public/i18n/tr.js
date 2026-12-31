@@ -310,6 +310,7 @@ export default {
   'note.not_yet_tip': 'Hâlâ doğru değil: agent için yeniden açılır. Neyin eksik olduğunu yukarıdaki yanıta yazın.',
   'note.title_old': 'Önceki bir koşudan not · {who}',
   'note.from_run': '{when} koşusundan',
+  'note.renamed': 'Bu adımın önceki adı: “{was}”',
   'note.see_origin': 'Nereye bırakıldığını gör',
   'note.tack_old': 'Önceki bir koşudan not: açmak için tıklayın',
   'note.tip_old': '{when}: {text}',

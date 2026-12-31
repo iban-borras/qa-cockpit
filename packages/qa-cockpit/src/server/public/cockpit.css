@@ -669,6 +669,8 @@ dialog.play-dialog { width: min(480px, 92vw); }
 .postit-from[hidden] { display: none; }
 .postit-from #postitFromText { font-weight: 650; }
 .postit-from .where { color: #92400e; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.postit-from .renamed { margin-top: 3px; color: #9a3412; font-weight: 600; }
+.postit-from .renamed[hidden] { display: none; }
 .postit-from .btn { margin-top: 5px; }
 .postit textarea[readonly] { color: #44403c; cursor: default; }
 /* The notes of earlier runs this run has no photo for, atop the steps. */

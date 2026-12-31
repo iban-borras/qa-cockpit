@@ -294,6 +294,7 @@ export default {
   'note.not_yet_tip': '仍不对：重新打开，交给智能体。在上方回复中说明还缺什么。',
   'note.title_old': '来自之前运行的批注 · {who}',
   'note.from_run': '来自 {when} 的运行',
+  'note.renamed': '此步骤之前名为“{was}”',
   'note.see_origin': '查看它被标注的位置',
   'note.tack_old': '来自之前运行的批注：点击打开',
   'note.tip_old': '{when}：{text}',

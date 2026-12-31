@@ -310,6 +310,7 @@ export default {
   'note.not_yet_tip': "Non va ancora: riaperta, per l'agente. Scrivi cosa manca nella risposta qui sopra.",
   'note.title_old': 'Nota di una passata precedente · {who}',
   'note.from_run': 'Viene dalla passata del {when}',
+  'note.renamed': 'Questo passo prima si chiamava «{was}»',
   'note.see_origin': 'Vedi dove è stata messa',
   'note.tack_old': 'Una nota di una passata precedente: clicca per aprirla',
   'note.tip_old': 'Del {when}: {text}',

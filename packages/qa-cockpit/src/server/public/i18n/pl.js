@@ -342,6 +342,7 @@ export default {
   'note.not_yet_tip': 'Jeszcze nie jest dobrze: otwarta ponownie, dla agenta. Napisz w odpowiedzi wyżej, czego brakuje.',
   'note.title_old': 'Notatka z wcześniejszego przebiegu · {who}',
   'note.from_run': 'Z przebiegu z {when}',
+  'note.renamed': 'Ten krok nazywał się wcześniej „{was}”',
   'note.see_origin': 'Zobacz, gdzie ją przypięto',
   'note.tack_old': 'Notatka z wcześniejszego przebiegu: kliknij, by ją otworzyć',
   'note.tip_old': 'Z {when}: {text}',
