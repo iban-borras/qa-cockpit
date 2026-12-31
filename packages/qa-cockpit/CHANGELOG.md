@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.22.2 (2026-12-31)
 
 - **A note follows its step when the step's title changed, and says
   so.** A note on a step's photo followed only a step of the same title.
