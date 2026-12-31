@@ -1867,7 +1867,7 @@ function cardHtml(p, moment, running) {
       ${f ? `<img src="${esc(frameUrl(f))}" alt="" loading="lazy"${f.viewport ? ` class="vp" style="${viewportStyle(f)}"` : ''}>` : `<span class="empty">${esc(why?.shot ?? t('card.no_photos'))}</span>`}
       ${liveShot ? `<img class="live-shot" src="/api/live/${encodeURIComponent(p.id)}" alt="">` : ''}
       ${watching && !acting ? `<span class="chip accent live" style="position:absolute;top:8px;left:8px"><span class="dot"></span>${esc(t('card.live'))}</span>` : ''}
-      <span class="nts">${pinBadge(S.notes.filter((n) => n.actor === p.id && pending(n)).length)}${oldBadge(S.carried.filter((c) => c.note.actor === p.id && pending(c.note)).length)}</span>
+      <span class="nts">${pinBadge(S.notes.filter((n) => n.actor === p.id && pending(n)).length)}${oldBadge([...S.carried, ...S.carriedMissing].filter((c) => c.note.actor === p.id && pending(c.note)).length)}</span>
     </button>
     <div class="card-cap" title="${esc(f ? `${f.test} › ${f.step}` : '')}">${f ? `<span class="faint mono">${esc(frameLabel(f))}</span> ${esc(stepText(f))}` : `<span class="faint">${esc(why?.cap ?? t('card.nothing'))}</span>`}</div>
     <div class="card-meta"><span>${esc(f ? pathOf(f.url) : '')}</span><span>${esc(f ? hhmmss(f.time) : '')}</span></div>

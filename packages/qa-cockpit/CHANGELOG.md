@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- **A note follows its action when another is added before it.** A note
+  on the photo before a click follows into later runs on the photo
+  before the same click. The click was known by its place in the step,
+  so a new action before it, such as a click to go back, lost the note:
+  the later run had no photo for it. The click is now known by its kind
+  and its label, and the nth such in the step, so two alike stay apart.
+  In one project a note was lost so, and its suite counted «1 open note»
+  that no photo showed.
+- A person's card counts the notes of earlier runs that have no photo in
+  the run on screen, as well as those that follow into it. «Inspect»
+  lists them at the top, each opening where it was pinned.
+
 ## 0.22.0 (2026-12-30)
 
 - **The list of suites says which have notes to verify.** An agent marks

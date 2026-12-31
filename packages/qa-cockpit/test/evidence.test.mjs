@@ -35,6 +35,13 @@ test('an action pin moves with its button, never to a different action or person
   assert.deepEqual(followNote(note, frames(40), frames(80)), { seq: 1, x: 81, y: 31, anchored: true });
   assert.equal(followNote(note, frames(40), frames(80, 'Delete')), null);
   assert.equal(followNote(note, frames(40), frames(80, 'Send', 'alice')), null);
+  // An action added before it in the later run: still the same button, and
+  // of two alike, the same one of them.
+  const action = (seq, label, x) => ({ kind: 'action', of: 9, seq, url, marks: [{ kind: 'click', label, url, x, y: 30 }] });
+  const later = [{ test: 'T1', step: 'send', actor: 'bob', seq: 9 }, action(5, 'Back', 10), action(6, 'Send', 80), action(7, 'Send', 90)];
+  assert.deepEqual(followNote(note, frames(40), later), { seq: 6, x: 81, y: 31, anchored: true });
+  const twice = [...frames(40), { kind: 'action', of: 2, seq: 3, url, marks: [{ kind: 'click', label: 'Send', url, x: 50, y: 30 }] }];
+  assert.deepEqual(followNote({ ...note, seq: 3, x: 51 }, twice, later), { seq: 7, x: 91, y: 31, anchored: true });
   const verify = said(note, { state: 'verify', text: 'Fixed' });
   assert.ok(isPending(verify));
   const closed = said(verify, { state: 'resolved' });

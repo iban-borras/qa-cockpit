@@ -254,7 +254,9 @@ export function notesTally(notes) {
 // from a later run goes there. Conservative, so that no note lands where it
 // does not belong: the same photo is the same test, step and person (the
 // nth time that step came, as changes.mjs aligns them) and, for an action's
-// photo, the same action (its place in the step, kind and label); nothing
+// photo, the same action (its kind and label, the nth such in the step: an
+// action added before it, as a new click to go back, moves its place and
+// it is still the same one; in CritKeep a note was lost so); nothing
 // else is taken for it, and a note with no such photo is said to be missing
 // rather than guessed at. A pin on or near one of the step's actions moves
 // with it: the page around a note moves between runs (in CritKeep a click
@@ -299,14 +301,16 @@ export function photoKeys(frames) {
     frameOf.set(k, f);
   }
   for (const f of steps) {
-    frames
-      .filter((a) => a.kind === 'action' && a.of === f.seq)
-      .forEach((a, i) => {
-        const m = a.marks?.[0] ?? {};
-        const k = `${keyOf.get(f.seq)}\u0002${i + 1}\u0002${m.kind ?? ''}\u0002${m.label ?? ''}`;
-        keyOf.set(a.seq, k);
-        frameOf.set(k, a);
-      });
+    const nth = new Map();
+    for (const a of frames.filter((x) => x.kind === 'action' && x.of === f.seq)) {
+      const m = a.marks?.[0] ?? {};
+      const what = `${m.kind ?? ''}\u0002${m.label ?? ''}`;
+      const n = (nth.get(what) ?? 0) + 1;
+      nth.set(what, n);
+      const k = `${keyOf.get(f.seq)}\u0002${what}\u0002${n}`;
+      keyOf.set(a.seq, k);
+      frameOf.set(k, a);
+    }
   }
   return { keyOf, frameOf };
 }
@@ -322,7 +326,11 @@ export function followNote(note, fromFrames, toFrames, fromKeys = photoKeys(from
   if (!there) return null;
   const here = fromFrames.find((f) => f.seq === note.seq);
   const m = here ? markAt(here, note.x, note.y) : null;
-  const same = m ? drawnMarks(there).find((h, i) => (h.n ?? i + 1) === m.n && h.kind === m.mark.kind && h.label === m.mark.label) : null;
+  // The same action drawn there: the nth of its kind and label, as the
+  // photos are matched (photoKeys), not its number in the step, which an
+  // action added before it changes.
+  const alike = (marks) => marks.filter((h) => h.kind === m.mark.kind && h.label === m.mark.label);
+  const same = m ? (alike(drawnMarks(there))[alike(drawnMarks(here)).indexOf(m.mark)] ?? null) : null;
   const dx = same ? same.x - m.mark.x : 0;
   const dy = same ? same.y - m.mark.y : 0;
   return { seq: there.seq, x: Math.max(0, Math.round(note.x + dx)), y: Math.max(0, Math.round(note.y + dy)), anchored: Boolean(same) };
