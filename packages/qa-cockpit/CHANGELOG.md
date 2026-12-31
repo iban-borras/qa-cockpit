@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.22.1 (2026-12-31)
 
 - **A note follows its action when another is added before it.** A note
   on the photo before a click follows into later runs on the photo
